@@ -33,6 +33,11 @@ export const MESSAGES = {
     close: 'Cerrar',
     undo: 'Deshacer',
 
+    'sheet.open': 'Abrir el panel',
+    'sheet.close': 'Recoger el panel',
+    'start.noneTouch': 'Sin punto de inicio: el mapa muestra solo los puntos. Pulsa el botón y toca el mapa.',
+    'pick.bannerTouch': 'Toca el mapa o un coleccionable para fijar el inicio',
+    'opt.helpTouch': 'Toca un punto: ficha y botón de conseguido. Mantén pulsado un punto: marcar o desmarcar al instante. Mantén pulsado el mapa: empezar la ruta ahí.',
     'sec.cats': '1 · Qué quieres buscar',
     'sec.start': '2 · Desde dónde sales',
     'sec.next': 'Siguiente parada',
@@ -226,6 +231,11 @@ export const MESSAGES = {
     close: 'Close',
     undo: 'Undo',
 
+    'sheet.open': 'Open the panel',
+    'sheet.close': 'Lower the panel',
+    'start.noneTouch': 'No starting point: the map shows the points only. Press the button, then tap the map.',
+    'pick.bannerTouch': 'Tap the map or a collectible to set the start',
+    'opt.helpTouch': 'Tap a point: its card and the collected button. Press and hold a point: mark or unmark it at once. Press and hold the map: start the route there.',
     'sec.cats': '1 · What to look for',
     'sec.start': '2 · Where you start',
     'sec.next': 'Next stop',

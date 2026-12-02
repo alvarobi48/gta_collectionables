@@ -31,6 +31,7 @@ body {
   display: grid;
   grid-template-columns: 372px 1fr;
   height: 100%;
+  height: 100dvh; /* the visible height on phones, whose browser bars come and go */
 }
 
 /* ---------- panel ---------- */
@@ -395,6 +396,8 @@ button.link {
 
 /* ---------- map ---------- */
 #map {
+  position: relative;
+  isolation: isolate; /* keeps Leaflet's own z-indexes (up to 1000) inside the map */
   min-width: 0;
   height: 100%;
   background: #045990;
@@ -568,23 +571,6 @@ button.link {
   white-space: pre-line;
 }
 
-@media (max-width: 760px) {
-  #app {
-    grid-template-columns: 1fr;
-    grid-template-rows: 55% 45%;
-  }
-  #map {
-    grid-row: 1;
-  }
-  #panel {
-    grid-row: 2;
-    border-right: 0;
-    border-top: 1px solid var(--line);
-  }
-  #toast {
-    left: 50%;
-  }
-}
 
 /* ---------- foldable panel sections ---------- */
 /* A section is a header button plus a body; main.js toggles .collapsed on the section. The body is
@@ -675,13 +661,6 @@ button.link {
   border-bottom: 0;
 }
 
-/* On a phone the panel is short: keep a usable list and let the panel scroll instead. */
-@media (max-width: 760px) {
-  .sec.grow:not(.collapsed) {
-    flex-shrink: 0;
-    min-height: 230px;
-  }
-}
 
 .sec.grow .sec-body {
   display: flex;
@@ -736,11 +715,6 @@ button.link {
   color: #fff;
 }
 
-@media (max-width: 760px) {
-  #pick-banner {
-    left: 50%;
-  }
-}
 
 /* ---------- screenshot in the item popup ---------- */
 .popup .shot {
@@ -918,5 +892,172 @@ button.danger.link {
 @media (max-width: 560px) {
   .review-card {
     grid-template-columns: 1fr;
+  }
+}
+
+/* ---------- phone layout: the map fills the screen and the panel is a bottom sheet ---------- */
+/* The sheet has two positions (main.js: setSheet): down ("peek": only .sheet-bar shows) and up
+   ("open": the whole panel, scrolling inside). --peek-h and --sheet-h are measured by main.js.
+   The breakpoint is repeated in main.js (PHONE). */
+.sheet-bar,
+.map-button {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  #app {
+    display: block;
+  }
+
+  /* !important: Leaflet writes position: relative inline when it starts on a wide screen */
+  #map {
+    position: absolute !important;
+    inset: 0 0 var(--peek-h, 120px) 0;
+    height: auto;
+  }
+
+  #panel {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 700;
+    max-height: 72%;
+    border-right: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.4);
+  }
+
+  #panel[data-sheet='open'] {
+    height: 72%;
+  }
+
+  #panel[data-sheet='peek'] {
+    overflow: hidden;
+  }
+
+  #panel[data-sheet='peek'] > :not(.sheet-bar),
+  #panel[data-sheet='open'] .sheet-sum,
+  #panel[data-sheet='open'] .sheet-peek {
+    display: none;
+  }
+
+  .sheet-bar {
+    display: block;
+    flex: none;
+  }
+
+  .sheet-handle {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+    padding: 8px 16px 8px;
+    border: 0;
+    border-radius: 16px 16px 0 0;
+    background: none;
+    text-align: left;
+    touch-action: none; /* a drag on the grip moves the sheet, not the page */
+  }
+
+  .sheet-handle::before {
+    content: '';
+    align-self: center;
+    width: 38px;
+    height: 4px;
+    border-radius: 2px;
+    background: #3b4260;
+  }
+
+  .sheet-sum {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .sheet-peek {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 40px;
+    padding: 0 16px 14px;
+  }
+
+
+  .sheet-stop {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    text-align: left;
+  }
+
+  .sheet-stop strong,
+  .sheet-stop span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .sheet-peek .primary {
+    flex: none;
+    padding: 10px 14px;
+  }
+
+  .sheet-peek .primary.wide {
+    flex: 1;
+  }
+
+  .sec.grow:not(.collapsed) {
+    flex-shrink: 0;
+    min-height: 260px; /* a usable list; the sheet scrolls when the sections do not fit */
+  }
+
+  /* fingers need bigger targets than a mouse pointer */
+  .sec-head button {
+    padding-block: 14px;
+  }
+
+  .row {
+    padding-block: 10px;
+  }
+
+  .map-button {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    z-index: 500;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    background: var(--panel);
+  }
+
+  #legend {
+    top: 58px;
+    right: 10px;
+    font-size: 11px;
+  }
+
+  #pick-banner {
+    left: 50%;
+    top: 86px; /* below the zoom and search buttons */
+    width: max-content;
+    max-width: calc(100% - 24px);
+  }
+
+  #toast {
+    left: 50%;
+    bottom: calc(var(--sheet-h, 120px) + 12px);
+    z-index: 800;
+    width: max-content;
+    max-width: calc(100% - 24px);
   }
 }

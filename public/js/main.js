@@ -9,6 +9,10 @@ const L = window.L;
 let number = new Intl.NumberFormat(locale()); // replaced when the language changes
 // Hints about the project folder only make sense to the owner running the page on their own machine.
 const LOCAL = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+// Phones (same breakpoint as the "phone layout" in app.css): the panel is a bottom sheet over the map.
+const PHONE = window.matchMedia('(max-width: 760px)');
+// A finger has no right button: the same actions are a long press, and the hints say so.
+const TOUCH = window.matchMedia('(pointer: coarse)').matches;
 const norm = (text) => text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 function km(units) {
@@ -107,6 +111,81 @@ function bindSections() {
 const sectionHint = (name, text) => {
   $(`hint-${name}`).textContent = text;
 };
+
+// ---------- phone layout: the panel as a bottom sheet ----------
+// Down ("peek") it shows only the progress and the next stop; up ("open") it shows the whole panel.
+// On a wide screen none of this is visible and the panel is the usual side column.
+let sheetOpen = false;
+
+function setSheet(open) {
+  sheetOpen = open;
+  $('panel').dataset.sheet = open ? 'open' : 'peek';
+  const handle = $('sheet-handle');
+  handle.setAttribute('aria-expanded', String(open));
+  handle.setAttribute('aria-label', t(open ? 'sheet.close' : 'sheet.open'));
+}
+
+function bindSheet() {
+  const handle = $('sheet-handle');
+  let downY = null;
+  let swiped = false;
+  handle.addEventListener('pointerdown', (event) => {
+    downY = event.clientY;
+    handle.setPointerCapture?.(event.pointerId);
+  });
+  handle.addEventListener('pointerup', (event) => {
+    if (downY === null) return;
+    const dy = event.clientY - downY;
+    downY = null;
+    if (Math.abs(dy) < 24) return; // a tap: the click handler toggles
+    swiped = true; // a swipe: up opens, down closes, and the click that may follow is ignored
+    setTimeout(() => {
+      swiped = false;
+    }, 80);
+    setSheet(dy < 0);
+  });
+  handle.addEventListener('pointercancel', () => {
+    downY = null;
+  });
+  handle.addEventListener('click', () => {
+    if (!swiped) setSheet(!sheetOpen);
+  });
+  $('sheet-search').addEventListener('click', () => {
+    setSheet(true);
+    setSection('list', true);
+    $('search').focus();
+  });
+  // The map ends where the lowered sheet begins (so its credit stays visible) and the toast sits above the sheet.
+  new ResizeObserver(() => {
+    if (!PHONE.matches) return;
+    const height = `${$('panel').offsetHeight}px`;
+    $('app').style.setProperty('--sheet-h', height);
+    if (!sheetOpen) $('app').style.setProperty('--peek-h', height);
+  }).observe($('panel'));
+  setSheet(false);
+}
+
+/** What the lowered sheet shows: the next stop, or the button to set the start, or what is going on. */
+function renderSheet() {
+  $('sheet-found').textContent = $('stat-found').textContent;
+  $('sheet-time').textContent = order.length ? `≈ ${duration(totalSeconds)}` : '';
+  const box = $('sheet-peek');
+  if (order.length) {
+    const i = order[0];
+    const s = stops[i];
+    const cat = catByKey.get(s.kind);
+    const away = legSeconds[0] > 0 ? t('next.away', { time: duration(legSeconds[0]), km: km(legLength[0]) }) : '';
+    box.replaceChildren(
+      el('span', { class: 'dot', style: { background: cat.colour } }),
+      el('button', { type: 'button', class: 'sheet-stop', onclick: () => focusStop(i) }, el('strong', { text: s.name }), el('span', { class: 'dim', text: cat.label + away })),
+      el('button', { type: 'button', class: 'primary', text: t('next.done'), onclick: () => setFound(i, true) }),
+    );
+  } else if (!start) {
+    box.replaceChildren(el('button', { type: 'button', class: 'primary wide', text: t('start.set'), onclick: () => setPicking(!picking) }));
+  } else {
+    box.replaceChildren(el('span', { class: 'dim', text: $('stat-distance').textContent }));
+  }
+}
 
 // ---------- persistence ----------
 function save() {
@@ -297,6 +376,7 @@ function setPicking(on) {
   $('map').classList.toggle('picking', on);
   $('pick-banner').hidden = !on;
   if (on) map.closePopup();
+  if (on && PHONE.matches) setSheet(false); // uncover the map to pick on
 }
 
 /** Map units of a Leaflet mouse event, or null outside the map square. */
@@ -320,6 +400,7 @@ function toggleCategory(key) {
 function focusStop(i) {
   const s = stops[i];
   // Centre a little above the point so its popup (photo included) fits on screen.
+  if (PHONE.matches) setSheet(false); // uncover the map
   const zoom = Math.max(map.getZoom(), 4);
   const centre = map.unproject(map.project([-s.y, s.x], zoom).subtract([0, 150]), zoom);
   map.flyTo(centre, zoom, { duration: 0.6 });
@@ -551,7 +632,7 @@ function renderStart() {
     startMarker.remove();
     startMarker = null;
   }
-  let text = t('start.none');
+  let text = t(TOUCH ? 'start.noneTouch' : 'start.none');
   let at = null;
   if (start && start.stop !== undefined) {
     const s = stops[indexById.get(start.stop)];
@@ -601,6 +682,7 @@ function renderStats() {
     text = t('stats.route', { time: duration(totalSeconds), km: km(total), parts: parts.filter(Boolean).join(' · ') }) + (solving ? t('stats.optimising') : '');
   }
   $('stat-distance').textContent = text;
+  renderSheet();
 }
 
 function renderNext() {
@@ -915,6 +997,9 @@ function applyLanguage(code, remember = false) {
   number = new Intl.NumberFormat(locale());
   translatePage();
   $('opt-lang').value = language();
+  $('opt-help').textContent = t(TOUCH ? 'opt.helpTouch' : 'opt.help');
+  $('pick-text').textContent = t(TOUCH ? 'pick.bannerTouch' : 'pick.banner');
+  setSheet(sheetOpen); // its label is a text too
   if (remember) {
     try {
       localStorage.setItem(LANGUAGE_KEY, language());
@@ -950,6 +1035,7 @@ function bindLanguage() {
 
 async function main() {
   bindSections();
+  bindSheet();
   bindLanguage();
   let data;
   try {

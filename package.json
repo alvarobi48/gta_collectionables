@@ -7,9 +7,15 @@
     "fetch:data": "tools/fetch_upstream.sh",
     "build:data": "python3 -I tools/build_graph.py",
     "test": "node --test",
-    "fake-backend": "node tests/fake_supabase.mjs"
+    "fake-backend": "node tests/fake_supabase.mjs",
+    "lint": "eslint . && prettier --check .",
+    "format": "prettier --write ."
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.6.1"
+    "@electric-sql/pglite": "^0.6.1",
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.1"
   }
 }

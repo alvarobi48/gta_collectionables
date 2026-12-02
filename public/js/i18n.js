@@ -11,17 +11,21 @@ export const MESSAGES = {
   es: {
     'app.title': 'Ruta de coleccionables · GTA VI',
     'app.name': 'Ruta de coleccionables',
-    'app.description': 'Mapa interactivo de Leonida con coleccionables de GTA VI y una ruta rápida por carretera para recogerlos. Marca los que consigas y la ruta se recalcula. Proyecto de fans.',
+    'app.description':
+      'Mapa interactivo de Leonida con coleccionables de GTA VI y una ruta rápida por carretera para recogerlos. Marca los que consigas y la ruta se recalcula. Proyecto de fans.',
     'about.open': 'Acerca de y privacidad',
     'about.title': 'Acerca de',
-    'about.what': 'Un mapa interactivo de Leonida con coleccionables de GTA VI y una ruta por carretera para recogerlos. Eliges qué buscar, fijas dónde empiezas y, al marcar lo que consigues, la ruta se recalcula.',
-    'about.limits': 'La ruta es una buena aproximación, no la mejor posible demostrada, y los tiempos salen de velocidades supuestas (están en Opciones). El mapa muestra lo que contienen los datos de origen, que puede no ser todo lo que hay en el juego.',
+    'about.what':
+      'Un mapa interactivo de Leonida con coleccionables de GTA VI y una ruta por carretera para recogerlos. Eliges qué buscar, fijas dónde empiezas y, al marcar lo que consigues, la ruta se recalcula.',
+    'about.limits':
+      'La ruta es una buena aproximación, no la mejor posible demostrada, y los tiempos salen de velocidades supuestas (están en Opciones). El mapa muestra lo que contienen los datos de origen, que puede no ser todo lo que hay en el juego.',
     'about.dataDate': 'Datos del {date}.',
     'about.creditsTitle': 'Créditos',
     'about.creditsBefore': 'Mapa, coleccionables, carreteras y capturas: ',
     'about.creditsAfter': ', modificados aquí: la red de carreteras está reparada y enlazada para poder calcular rutas. El mapa se dibuja con ',
     'about.privacyTitle': 'Privacidad',
-    'about.privacy': 'Tu progreso y tus preferencias se guardan solo en este navegador y no se envían a ningún sitio. No hay cookies de seguimiento, publicidad ni analítica.',
+    'about.privacy':
+      'Tu progreso y tus preferencias se guardan solo en este navegador y no se envían a ningún sitio. No hay cookies de seguimiento, publicidad ni analítica.',
     'about.privacyAccounts': 'La cuenta es opcional: si creas una, se guardan tu email y las fotos que envíes.',
     'about.fan': 'Proyecto de fans sin relación con Rockstar Games ni Take-Two Interactive. Grand Theft Auto es una marca de sus propietarios.',
     'about.source': 'Código fuente y avisos de errores',
@@ -37,7 +41,8 @@ export const MESSAGES = {
     'sheet.close': 'Recoger el panel',
     'start.noneTouch': 'Sin punto de inicio: el mapa muestra solo los puntos. Pulsa el botón y toca el mapa.',
     'pick.bannerTouch': 'Toca el mapa o un coleccionable para fijar el inicio',
-    'opt.helpTouch': 'Toca un punto: ficha y botón de conseguido. Mantén pulsado un punto: marcar o desmarcar al instante. Mantén pulsado el mapa: empezar la ruta ahí.',
+    'opt.helpTouch':
+      'Toca un punto: ficha y botón de conseguido. Mantén pulsado un punto: marcar o desmarcar al instante. Mantén pulsado el mapa: empezar la ruta ahí.',
     'opt.export': 'Exportar progreso',
     'opt.import': 'Importar progreso',
     'opt.share': 'Copiar enlace con mi progreso',
@@ -110,8 +115,7 @@ export const MESSAGES = {
     'opt.language': 'Idioma',
     'opt.help':
       'Clic en un punto: ficha y botón de conseguido. Clic derecho en un punto: marcar o desmarcar al instante. Clic derecho en el mapa: empezar la ruta ahí.',
-    'opt.speeds':
-      'Velocidades medias supuestas para calcular tiempos: {speeds}. Solo la de autopista sale de una medición; el resto son estimaciones.',
+    'opt.speeds': 'Velocidades medias supuestas para calcular tiempos: {speeds}. Solo la de autopista sale de una medición; el resto son estimaciones.',
     'opt.ownPhotos': 'Tus capturas: {n} en la carpeta public/photos (recarga la página después de añadir alguna).',
     'basemap.day': 'Día',
     'basemap.night': 'Noche',
@@ -231,17 +235,21 @@ export const MESSAGES = {
   en: {
     'app.title': 'Collectibles route · GTA VI',
     'app.name': 'Collectibles route',
-    'app.description': 'Interactive map of Leonida with GTA VI collectibles and a quick road route to pick them up. Mark the ones you get and the route is planned again. A fan project.',
+    'app.description':
+      'Interactive map of Leonida with GTA VI collectibles and a quick road route to pick them up. Mark the ones you get and the route is planned again. A fan project.',
     'about.open': 'About and privacy',
     'about.title': 'About',
-    'about.what': 'An interactive map of Leonida with GTA VI collectibles and a road route to pick them up. You choose what to look for, set where you start and, as you mark what you get, the route is planned again.',
-    'about.limits': 'The route is a good approximation, not a proven best, and the times come from assumed speeds (listed in Options). The map shows what the source data contains, which may not be everything in the game.',
+    'about.what':
+      'An interactive map of Leonida with GTA VI collectibles and a road route to pick them up. You choose what to look for, set where you start and, as you mark what you get, the route is planned again.',
+    'about.limits':
+      'The route is a good approximation, not a proven best, and the times come from assumed speeds (listed in Options). The map shows what the source data contains, which may not be everything in the game.',
     'about.dataDate': 'Data from {date}.',
     'about.creditsTitle': 'Credits',
     'about.creditsBefore': 'Map, collectibles, roads and screenshots: ',
     'about.creditsAfter': ', modified here: the road network is repaired and linked so that routes can be planned. The map is drawn with ',
     'about.privacyTitle': 'Privacy',
-    'about.privacy': 'Your progress and your preferences are stored in this browser only and are not sent anywhere. There are no tracking cookies, ads or analytics.',
+    'about.privacy':
+      'Your progress and your preferences are stored in this browser only and are not sent anywhere. There are no tracking cookies, ads or analytics.',
     'about.privacyAccounts': 'The account is optional: if you create one, your email and the photos you send are stored.',
     'about.fan': 'A fan project, not affiliated with Rockstar Games or Take-Two Interactive. Grand Theft Auto is a trademark of its owners.',
     'about.source': 'Source code and bug reports',
@@ -257,7 +265,8 @@ export const MESSAGES = {
     'sheet.close': 'Lower the panel',
     'start.noneTouch': 'No starting point: the map shows the points only. Press the button, then tap the map.',
     'pick.bannerTouch': 'Tap the map or a collectible to set the start',
-    'opt.helpTouch': 'Tap a point: its card and the collected button. Press and hold a point: mark or unmark it at once. Press and hold the map: start the route there.',
+    'opt.helpTouch':
+      'Tap a point: its card and the collected button. Press and hold a point: mark or unmark it at once. Press and hold the map: start the route there.',
     'opt.export': 'Export progress',
     'opt.import': 'Import progress',
     'opt.share': 'Copy a link with my progress',
@@ -328,10 +337,8 @@ export const MESSAGES = {
     'opt.reset': 'Clear progress',
     'opt.resetConfirm': 'Clear all progress? Every collectible will be unmarked and the start removed.',
     'opt.language': 'Language',
-    'opt.help':
-      'Click a point: its card and the collected button. Right-click a point: mark or unmark it at once. Right-click the map: start the route there.',
-    'opt.speeds':
-      'Assumed average speeds used for the times: {speeds}. Only the highway figure comes from a measurement; the rest are estimates.',
+    'opt.help': 'Click a point: its card and the collected button. Right-click a point: mark or unmark it at once. Right-click the map: start the route there.',
+    'opt.speeds': 'Assumed average speeds used for the times: {speeds}. Only the highway figure comes from a measurement; the rest are estimates.',
     'opt.ownPhotos': 'Your captures: {n} in the public/photos folder (reload the page after adding one).',
     'basemap.day': 'Day',
     'basemap.night': 'Night',

@@ -64,8 +64,16 @@ test('every language has the same keys and the same placeholders', () => {
 test('every text the page asks for exists, and none is left unused', () => {
   assert.ok(used.size > 100, 'the scan found suspiciously few keys');
   const known = new Set(Object.keys(MESSAGES.es));
-  assert.deepEqual([...used].filter((key) => !known.has(key)), [], 'asked for but missing');
-  assert.deepEqual([...known].filter((key) => !used.has(key)), [], 'defined but never used');
+  assert.deepEqual(
+    [...used].filter((key) => !known.has(key)),
+    [],
+    'asked for but missing',
+  );
+  assert.deepEqual(
+    [...known].filter((key) => !used.has(key)),
+    [],
+    'defined but never used',
+  );
 });
 
 test('t fills placeholders and follows the chosen language', () => {
@@ -82,7 +90,7 @@ test('t fills placeholders and follows the chosen language', () => {
   }
 });
 
-test('the starting language is the saved one, else the browser\'s, else English', () => {
+test("the starting language is the saved one, else the browser's, else English", () => {
   assert.equal(pickLanguage('en', ['es-ES']), 'en');
   assert.equal(pickLanguage(null, ['ca-ES', 'es-ES', 'en']), 'es');
   assert.equal(pickLanguage('klingon', ['en-GB']), 'en');

@@ -67,7 +67,7 @@ async function run(call) {
   try {
     result = await call;
   } catch (error) {
-    throw new Error(friendly(error));
+    throw new Error(friendly(error), { cause: error });
   }
   if (result.error) throw new Error(friendly(result.error));
   return result.data;
@@ -164,7 +164,10 @@ export async function submitPhoto(itemId, file) {
   try {
     await run(client.from('photos').insert(row));
   } catch (error) {
-    await client.storage.from(bucket).remove([path]).catch(() => {}); // do not leave an orphan file behind
+    await client.storage
+      .from(bucket)
+      .remove([path])
+      .catch(() => {}); // do not leave an orphan file behind
     throw error;
   }
   return admin ? { status: 'approved', photo: { id, path, url: publicUrl(path) } } : { status: 'pending' };
@@ -198,7 +201,10 @@ export async function approvePhoto(row) {
   await run(
     client.from('photos').update({ status: 'approved', public_path: path, submission_path: null, approved_at: new Date().toISOString() }).eq('id', row.id),
   );
-  await client.storage.from('submissions').remove([row.submission_path]).catch(() => {});
+  await client.storage
+    .from('submissions')
+    .remove([row.submission_path])
+    .catch(() => {});
   return { id: row.id, path, url: publicUrl(path) };
 }
 

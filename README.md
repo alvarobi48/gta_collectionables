@@ -1,5 +1,9 @@
 # Ruta de coleccionables · GTA VI
 
+**[alvarobi48.github.io/gta_collectionables](https://alvarobi48.github.io/gta_collectionables/)**
+
+![El mapa de Leonida con los coleccionables y el panel de la ruta](docs/captura.jpg)
+
 Mapa de Leonida con los coleccionables de [Open GTA 6 Map](https://github.com/fbritoferreira/gta6) y una
 ruta rápida para recogerlos. Eliges qué buscar, fijas dónde empiezas y la página calcula el recorrido por
 carretera; al marcar uno como conseguido, la ruta se recalcula. La ruta es una buena aproximación, no la
@@ -29,7 +33,14 @@ npm run fetch:data   # descarga el mapa y los datos (~290 MB)
 npm run build:data   # calcula la red de carreteras y los tiempos (~30 s)
 npm start            # http://127.0.0.1:8000
 npm install && npm test
+npm run lint           # ESLint y formato (Prettier); `npm run format` lo arregla
 ```
+
+## Licencia
+
+El código de este repositorio tiene licencia [MIT](LICENSE). El mapa, los coleccionables, las carreteras y
+las capturas no son de este proyecto: son de Open GTA 6 Map y siguen bajo su licencia CC BY 4.0 (ver
+Créditos).
 
 ## Publicarlo gratis en GitHub Pages
 

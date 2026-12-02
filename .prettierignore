@@ -1,0 +1,11 @@
+# Third-party, downloaded or generated: not ours to format
+public/vendor/
+public/upstream/
+public/generated/
+node_modules/
+package-lock.json
+# Written by hand and read as documents
+*.md
+*.html
+*.yml
+.claude/

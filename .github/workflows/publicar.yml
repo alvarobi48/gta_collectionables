@@ -36,6 +36,8 @@ jobs:
         run: bash tools/fetch_upstream.sh
       - name: Build route data
         run: python3 -I tools/build_graph.py
+      - name: Lint and formatting
+        run: npm run lint
       - name: Tests
         run: node --test
       - name: List the photos in public/photos

@@ -129,7 +129,10 @@ test('generated data: a full route is a valid order whose legs add up', { skip: 
   const opt = createOptimiser(M, size, S, ids);
   opt.descend();
   const tour = opt.tour();
-  assert.deepEqual([...tour].sort((a, b) => a - b), ids);
+  assert.deepEqual(
+    [...tour].sort((a, b) => a - b),
+    ids,
+  );
   let legs = 0;
   for (let k = 1; k < tour.length; k++) legs += g.path(g.stopBase + tour[k - 1], g.stopBase + tour[k]).cost;
   const cost = tourCost(M, size, S, tour);

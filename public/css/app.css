@@ -6,10 +6,16 @@
   --text: #eef0f6;
   --dim: #9097ab;
   --pink: #ff2e88;
+  --pink-strong: #de1a74; /* behind white text: 4.7:1, where --pink is only 3.5:1 */
   --teal: #24d6c7;
   --danger: #ff6b6b;
   --radius: 10px;
-  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-family:
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    sans-serif;
   font-size: 14px;
   color-scheme: dark;
 }
@@ -103,6 +109,17 @@ h1 {
   color: var(--dim);
 }
 
+/* read by screen readers, not shown */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .next {
   background: linear-gradient(180deg, rgba(255, 46, 136, 0.1), transparent);
 }
@@ -164,8 +181,8 @@ select:focus-visible,
 }
 
 button.primary {
-  background: var(--pink);
-  border-color: var(--pink);
+  background: var(--pink-strong);
+  border-color: var(--pink-strong);
   color: #fff;
   font-weight: 600;
 }
@@ -218,7 +235,7 @@ button.link {
   color: var(--dim);
 }
 
-.tabs button[aria-selected='true'] {
+.tabs button[aria-pressed='true'] {
   background: var(--raised);
   color: var(--text);
   font-weight: 600;
@@ -468,7 +485,7 @@ button.link {
 }
 
 .badge.first {
-  background: var(--pink);
+  background: var(--pink-strong);
   width: 24px;
   height: 24px;
   font-size: 12px;
@@ -571,7 +588,6 @@ button.link {
   white-space: pre-line;
 }
 
-
 /* ---------- foldable panel sections ---------- */
 /* A section is a header button plus a body; main.js toggles .collapsed on the section. The body is
    hidden with a class rule, not the hidden attribute, which the display rules of its content would beat. */
@@ -661,7 +677,6 @@ button.link {
   border-bottom: 0;
 }
 
-
 .sec.grow .sec-body {
   display: flex;
   flex-direction: column;
@@ -701,7 +716,7 @@ button.link {
   gap: 12px;
   padding: 10px 14px;
   border-radius: var(--radius);
-  background: var(--pink);
+  background: var(--pink-strong);
   color: #fff;
   font-weight: 600;
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
@@ -714,7 +729,6 @@ button.link {
 #pick-banner .link {
   color: #fff;
 }
-
 
 /* ---------- screenshot in the item popup ---------- */
 .popup .shot {
@@ -810,7 +824,11 @@ button.link {
 .dialog textarea {
   width: 100%;
   min-height: 96px;
-  font: 12px ui-monospace, SFMono-Regular, Menlo, monospace;
+  font:
+    12px ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
   color: var(--text);
   background: var(--bg);
   border: 1px solid var(--line);
@@ -1016,7 +1034,6 @@ button.danger.link {
     min-height: 40px;
     padding: 0 16px 14px;
   }
-
 
   .sheet-stop {
     display: flex;

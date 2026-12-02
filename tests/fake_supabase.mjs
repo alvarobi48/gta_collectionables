@@ -21,7 +21,15 @@ const objects = new Map(); // "bucket/path" -> { type, body, owner }
 
 const b64 = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
 const isAdmin = (user) => Boolean(user && user.email.startsWith('admin'));
-const publicUser = (u) => ({ id: u.id, aud: 'authenticated', role: 'authenticated', email: u.email, app_metadata: {}, user_metadata: {}, created_at: u.created });
+const publicUser = (u) => ({
+  id: u.id,
+  aud: 'authenticated',
+  role: 'authenticated',
+  email: u.email,
+  app_metadata: {},
+  user_metadata: {},
+  created_at: u.created,
+});
 
 function session(user) {
   const now = Math.floor(Date.now() / 1000);
@@ -58,7 +66,7 @@ function uploadedFile(req, body) {
   const boundary = /boundary=(.+)$/.exec(contentType);
   if (!boundary) return { type: contentType, body };
   const marker = Buffer.from(`--${boundary[1]}`);
-  for (let at = body.indexOf(marker); at >= 0; ) {
+  for (let at = body.indexOf(marker); at >= 0;) {
     const next = body.indexOf(marker, at + marker.length);
     if (next < 0) break;
     const part = body.subarray(at + marker.length + 2, next - 2);
@@ -93,7 +101,8 @@ const server = http.createServer(async (req, res) => {
   // ---------- auth ----------
   if (path === '/auth/v1/signup' && req.method === 'POST') {
     const { email, password } = json();
-    if (!email || !password || password.length < 6) return send(res, 422, { code: 422, error_code: 'weak_password', msg: 'Password should be at least 6 characters.' });
+    if (!email || !password || password.length < 6)
+      return send(res, 422, { code: 422, error_code: 'weak_password', msg: 'Password should be at least 6 characters.' });
     if (users.has(email)) return send(res, 422, { code: 422, error_code: 'user_already_exists', msg: 'User already registered' });
     const created = { id: randomUUID(), email, password, created: new Date().toISOString() };
     users.set(email, created);
@@ -130,7 +139,15 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST') {
       const body = json();
       if (!user) return send(res, 401, { code: '42501', message: 'new row violates row-level security policy for table "photos"' });
-      const row = { status: 'pending', submission_path: null, public_path: null, approved_at: null, created_at: new Date().toISOString(), uploader: user.id, ...body };
+      const row = {
+        status: 'pending',
+        submission_path: null,
+        public_path: null,
+        approved_at: null,
+        created_at: new Date().toISOString(),
+        uploader: user.id,
+        ...body,
+      };
       const fine = isAdmin(user) || (row.status === 'pending' && !row.public_path && row.submission_path === `${user.id}/${row.id}`);
       if (!fine || row.uploader !== user.id) return send(res, 403, { code: '42501', message: 'new row violates row-level security policy for table "photos"' });
       if (photos.some((p) => p.status === 'pending' && row.status === 'pending' && p.uploader === user.id && p.item_id === row.item_id)) {
@@ -153,7 +170,9 @@ const server = http.createServer(async (req, res) => {
   const publicFile = /^\/storage\/v1\/object\/public\/photos\/(.+)$/.exec(path);
   if (publicFile && req.method === 'GET') {
     const object = objects.get(`photos/${publicFile[1]}`);
-    return object ? send(res, 200, object.body, { 'Content-Type': object.type }) : send(res, 400, { statusCode: '404', error: 'not_found', message: 'Object not found' });
+    return object
+      ? send(res, 200, object.body, { 'Content-Type': object.type })
+      : send(res, 400, { statusCode: '404', error: 'not_found', message: 'Object not found' });
   }
   const file = /^\/storage\/v1\/object\/(submissions|photos)(?:\/(.+))?$/.exec(path);
   if (file) {
@@ -163,7 +182,8 @@ const server = http.createServer(async (req, res) => {
       if (!user || !(isAdmin(user) ? bucket === 'photos' || mine(name) : mine(name))) return denied(res);
       if (objects.has(`${bucket}/${name}`)) return send(res, 400, { statusCode: '409', error: 'Duplicate', message: 'The resource already exists' });
       const uploaded = uploadedFile(req, raw);
-      if (!['image/webp', 'image/jpeg'].includes(uploaded.type)) return send(res, 400, { statusCode: '415', error: 'invalid_mime_type', message: `mime type ${uploaded.type} is not supported` });
+      if (!['image/webp', 'image/jpeg'].includes(uploaded.type))
+        return send(res, 400, { statusCode: '415', error: 'invalid_mime_type', message: `mime type ${uploaded.type} is not supported` });
       objects.set(`${bucket}/${name}`, { ...uploaded, owner: user.id });
       return send(res, 200, { Key: `${bucket}/${name}`, Id: randomUUID() });
     }

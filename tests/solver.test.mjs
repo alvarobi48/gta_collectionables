@@ -18,7 +18,10 @@ function instance(n, seed, freeStart = false) {
 
 function assertPermutation(tour, ids) {
   assert.equal(tour.length, ids.length);
-  assert.deepEqual([...tour].sort((a, b) => a - b), [...ids].sort((a, b) => a - b));
+  assert.deepEqual(
+    [...tour].sort((a, b) => a - b),
+    [...ids].sort((a, b) => a - b),
+  );
 }
 
 function bruteForce(D, size, start, ids) {
@@ -67,14 +70,23 @@ test('tracks its cost exactly and beats nearest neighbour', () => {
 
 test('repairs a seed order: drops unknown ids, inserts new ones', () => {
   const { D, size, start } = instance(60, 11);
-  const first = createOptimiser(D, size, start, Array.from({ length: 50 }, (_, i) => i));
+  const first = createOptimiser(
+    D,
+    size,
+    start,
+    Array.from({ length: 50 }, (_, i) => i),
+  );
   first.descend();
   const seed = first.tour();
   const ids = [...Array.from({ length: 45 }, (_, i) => i + 5), 55, 56]; // 0..4 collected, 55 and 56 new
   const opt = createOptimiser(D, size, start, ids, { seed });
   assertPermutation(opt.tour(), ids);
   const kept = opt.tour().filter((id) => id !== 55 && id !== 56);
-  assert.deepEqual(kept, seed.filter((id) => id >= 5), 'surviving stops keep their relative order before optimising');
+  assert.deepEqual(
+    kept,
+    seed.filter((id) => id >= 5),
+    'surviving stops keep their relative order before optimising',
+  );
   opt.descend();
   assertPermutation(opt.tour(), ids);
 });

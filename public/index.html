@@ -35,8 +35,9 @@
         <!-- Phones only (see "phone layout" in app.css): the panel is a sheet over the map. This bar is
              its grip and, while the sheet is down, all that shows: progress and the next stop. -->
         <div class="sheet-bar">
-          <button type="button" class="sheet-handle" id="sheet-handle" aria-expanded="false" aria-label="Abrir el panel">
+          <button type="button" class="sheet-handle" id="sheet-handle" aria-expanded="false">
             <span class="sheet-sum"><strong id="sheet-found"></strong><span class="dim" id="sheet-time"></span></span>
+            <span class="sr-only" id="sheet-label">Abrir el panel</span>
           </button>
           <div class="sheet-peek" id="sheet-peek"></div>
         </div>
@@ -120,10 +121,10 @@
               <div class="search">
                 <input id="search" type="search" placeholder="Buscar por nombre, tipo o zona…  ( / )" autocomplete="off" spellcheck="false" aria-label="Buscar coleccionables" data-i18n-attrs="placeholder=search.placeholder,aria-label=search.label" />
               </div>
-              <div class="tabs" role="tablist" aria-label="Qué mostrar en la lista" data-i18n-attrs="aria-label=tabs.label">
-                <button type="button" role="tab" data-show="pending" aria-selected="true" data-i18n="tab.pending">Pendientes</button>
-                <button type="button" role="tab" data-show="found" aria-selected="false" data-i18n="tab.found">Conseguidos</button>
-                <button type="button" role="tab" data-show="all" aria-selected="false" data-i18n="tab.all">Todos</button>
+              <div class="tabs" role="group" aria-label="Qué mostrar en la lista" data-i18n-attrs="aria-label=tabs.label">
+                <button type="button" data-show="pending" aria-pressed="true" data-i18n="tab.pending">Pendientes</button>
+                <button type="button" data-show="found" aria-pressed="false" data-i18n="tab.found">Conseguidos</button>
+                <button type="button" data-show="all" aria-pressed="false" data-i18n="tab.all">Todos</button>
               </div>
             </div>
             <p class="list-info dim" id="list-info"></p>
@@ -187,7 +188,7 @@
       <dialog id="progress-dialog" class="dialog" aria-label="Cargar progreso" data-i18n-attrs="aria-label=progress.title"></dialog>
       <dialog id="review-dialog" class="dialog wide" aria-label="Fotos pendientes de revisión" data-i18n-attrs="aria-label=dialog.review"></dialog>
     </div>
-    <script src="vendor/leaflet/leaflet.js"></script>
+    <script src="vendor/leaflet/leaflet.js" defer></script>
     <script type="module" src="js/main.js"></script>
   </body>
 </html>

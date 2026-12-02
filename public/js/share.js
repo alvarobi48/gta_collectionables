@@ -15,7 +15,11 @@ const MAX_IDS = 20000; // refuse to unpack more than this from a link
 
 const escapeText = (text) => encodeURIComponent(text).replace(/[.~!]/g, (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`);
 
-const toBase64Url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const toBase64Url = (bytes) =>
+  btoa(String.fromCharCode(...bytes))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
 
 function fromBase64Url(text) {
   if (!/^[A-Za-z0-9_-]*$/.test(text)) throw new Error('bad characters');

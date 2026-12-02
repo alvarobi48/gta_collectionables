@@ -140,7 +140,7 @@ export class Graph {
     if (done[to] !== gen) return null;
     const edges = [];
     const nodes = [to];
-    for (let v = to; via[v] >= 0; ) {
+    for (let v = to; via[v] >= 0;) {
       const e = via[v];
       edges.push(e);
       v = ea[e] === v ? eb[e] : ea[e];
@@ -276,7 +276,10 @@ export class Graph {
       // time along the part of the edge actually driven, in proportion to its drawn length
       const perUnit = lenA + lenB > 0 ? this.ecost[e] / (lenA + lenB) : 0;
       const straight = { kind: OFFROAD, line: [x, y, px, py] };
-      for (const [node, len, line2] of [[this.ea[e], lenA, toA], [this.eb[e], lenB, toB]]) {
+      for (const [node, len, line2] of [
+        [this.ea[e], lenA, toA],
+        [this.eb[e], lenB, toB],
+      ]) {
         sources.push({
           node,
           cost: reach * walk + len * perUnit,

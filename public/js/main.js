@@ -93,7 +93,7 @@ function setSection(name, open, remember = true) {
 }
 
 function bindSections() {
-  let saved = null;
+  let saved;
   try {
     saved = JSON.parse(localStorage.getItem(SECTIONS_KEY) || 'null');
   } catch {
@@ -140,7 +140,7 @@ function setSheet(open) {
   }
   const handle = $('sheet-handle');
   handle.setAttribute('aria-expanded', String(open));
-  handle.setAttribute('aria-label', t(open ? 'sheet.close' : 'sheet.open'));
+  $('sheet-label').textContent = t(open ? 'sheet.close' : 'sheet.open'); // added to the visible text, not instead of it
   measureSheet();
 }
 
@@ -222,7 +222,12 @@ function renderSheet() {
     const away = legSeconds[0] > 0 ? t('next.away', { time: duration(legSeconds[0]), km: km(legLength[0]) }) : '';
     box.replaceChildren(
       el('span', { class: 'dot', style: { background: cat.colour } }),
-      el('button', { type: 'button', class: 'sheet-stop', onclick: () => focusStop(i) }, el('strong', { text: s.name }), el('span', { class: 'dim', text: cat.label + away })),
+      el(
+        'button',
+        { type: 'button', class: 'sheet-stop', onclick: () => focusStop(i) },
+        el('strong', { text: s.name }),
+        el('span', { class: 'dim', text: cat.label + away }),
+      ),
       el('button', { type: 'button', class: 'primary', text: t('next.done'), onclick: () => setFound(i, true) }),
     );
   } else if (!start) {
@@ -291,7 +296,7 @@ function adopt(snap, foundOnly = false) {
 }
 
 function restore() {
-  let data = null;
+  let data;
   try {
     data = JSON.parse(localStorage.getItem(CONFIG.storageKey) || 'null');
   } catch {
@@ -321,7 +326,7 @@ function exportProgress() {
 }
 
 async function importFile(file) {
-  let data = null;
+  let data;
   try {
     data = JSON.parse(await file.text());
   } catch {
@@ -434,7 +439,7 @@ function readAddress() {
   }
   const item = value('item');
   if (item === null) return;
-  let id = '';
+  let id;
   try {
     id = decodeURIComponent(item);
   } catch {
@@ -658,9 +663,7 @@ function setBaseMap(name) {
     [-CONFIG.mapSize, 0],
     [0, CONFIG.mapSize],
   ];
-  tileLayers = spec.layers.map(({ url, ...options }) =>
-    L.tileLayer(url, { tileSize: 256, noWrap: true, bounds, keepBuffer: 3, ...options }).addTo(map),
-  );
+  tileLayers = spec.layers.map(({ url, ...options }) => L.tileLayer(url, { tileSize: 256, noWrap: true, bounds, keepBuffer: 3, ...options }).addTo(map));
   $('map').style.background = spec.water;
   renderBaseMapButton();
 }
@@ -684,7 +687,11 @@ function createMap() {
     maxBoundsViscosity: 0.7,
   });
   map.attributionControl.setPrefix(false);
-  for (const [name, z] of [['route', 420], ['stops', 430], ['badges', 440]]) {
+  for (const [name, z] of [
+    ['route', 420],
+    ['stops', 430],
+    ['badges', 440],
+  ]) {
     const pane = map.createPane(name);
     pane.style.zIndex = z;
     if (name !== 'stops') pane.style.pointerEvents = 'none';
@@ -794,7 +801,12 @@ function openPopup(i) {
     el(
       'p',
       { class: 'own dim' },
-      el('button', { type: 'button', class: 'link', text: t('popup.copyLink'), onclick: () => giveLink(`${pageAddress()}#item=${encodeURIComponent(s.id)}`, t('link.copied')) }),
+      el('button', {
+        type: 'button',
+        class: 'link',
+        text: t('popup.copyLink'),
+        onclick: () => giveLink(`${pageAddress()}#item=${encodeURIComponent(s.id)}`, t('link.copied')),
+      }),
     ),
   );
   content.append(
@@ -811,7 +823,10 @@ function openPopup(i) {
       el('button', { type: 'button', text: t('start.here'), onclick: () => setStart({ stop: s.id }) }),
     ),
   );
-  L.popup({ offset: [0, -4], maxWidth: 340, minWidth: 300 }).setLatLng([-s.y, s.x]).setContent(content).openOn(map);
+  L.popup({ offset: [0, -4], maxWidth: 340, minWidth: 300 })
+    .setLatLng([-s.y, s.x])
+    .setContent(content)
+    .openOn(map);
   popupItem = s.id;
 }
 
@@ -1011,15 +1026,19 @@ function renderList() {
   }
   if (items.length > listLimit) {
     list.append(
-      el('li', {}, el('button', {
-        type: 'button',
-        class: 'more',
-        text: t('list.more', { n: number.format(Math.min(CONFIG.listPage, items.length - listLimit)) }),
-        onclick: () => {
-          listLimit += CONFIG.listPage;
-          renderList();
-        },
-      })),
+      el(
+        'li',
+        {},
+        el('button', {
+          type: 'button',
+          class: 'more',
+          text: t('list.more', { n: number.format(Math.min(CONFIG.listPage, items.length - listLimit)) }),
+          onclick: () => {
+            listLimit += CONFIG.listPage;
+            renderList();
+          },
+        }),
+      ),
     );
   }
   list.scrollTop = scroll;
@@ -1102,7 +1121,7 @@ function bindPanel() {
     tab.addEventListener('click', () => {
       show = tab.dataset.show;
       listLimit = CONFIG.listPage;
-      for (const other of document.querySelectorAll('.tabs button')) other.setAttribute('aria-selected', String(other === tab));
+      for (const other of document.querySelectorAll('.tabs button')) other.setAttribute('aria-pressed', String(other === tab));
       $('list').scrollTop = 0;
       renderList();
     });
@@ -1257,7 +1276,7 @@ function bindLanguage() {
   const select = $('opt-lang');
   for (const [code, name] of Object.entries(LANGUAGES)) select.append(el('option', { value: code, text: name }));
   select.addEventListener('change', () => applyLanguage(select.value, true));
-  let saved = null;
+  let saved;
   try {
     saved = localStorage.getItem(LANGUAGE_KEY);
   } catch {

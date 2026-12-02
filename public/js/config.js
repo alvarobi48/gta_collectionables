@@ -9,9 +9,9 @@ export const CONFIG = {
   kmPerMapUnit: 0.032,
   // Base maps. Each is a stack of tile layers ({z}/{z},{y},{x} naming from Open GTA 6 Map).
   // To use another map image, add an entry here; it must share the 1024-unit coordinate system.
+  // Its display name is the text 'basemap.<key>' in i18n.js.
   baseMaps: {
     day: {
-      label: 'Día',
       water: '#045990',
       layers: [
         { url: 'upstream/tiles-low/day/{z}/{z},{y},{x}.webp', minZoom: -2, maxZoom: -1 },
@@ -19,7 +19,6 @@ export const CONFIG = {
       ],
     },
     night: {
-      label: 'Noche',
       water: '#020b1b',
       layers: [
         { url: 'upstream/tiles-low/night/{z}/{z},{y},{x}.webp', minZoom: -2, maxZoom: -1 },
@@ -27,14 +26,15 @@ export const CONFIG = {
       ],
     },
   },
-  // Edge kinds in graph.json: 0 highway, 1 main, 2 street, 3 minor, 4 off-road, 5 water.
-  kindNames: ['autopista', 'avenida', 'calle', 'camino', 'campo a través', 'barco'],
-  // How the kinds are grouped for drawing the route and for the distance breakdown.
+  // Edge kinds in graph.json: 0 highway, 1 main, 2 street, 3 minor, 4 off-road, 5 water
+  // (their display names are the texts 'kind.0' … 'kind.5' in i18n.js).
+  // How the kinds are grouped for drawing the route and for the distance breakdown; the display
+  // name of a group is the text 'group.<key>' in i18n.js.
   routeGroups: [
-    { label: 'autopista', kinds: [0], style: { color: '#ff2e88', weight: 5.5 } },
-    { label: 'otras carreteras', kinds: [1, 2, 3], style: { color: '#ff2e88', weight: 3 } },
-    { label: 'campo a través', kinds: [4], style: { color: '#ffb020', weight: 3, dashArray: '2 7' } },
-    { label: 'agua', kinds: [5], style: { color: '#7df9ff', weight: 3, dashArray: '2 7' } },
+    { key: 'highway', kinds: [0], style: { color: '#ff2e88', weight: 5.5 } },
+    { key: 'roads', kinds: [1, 2, 3], style: { color: '#ff2e88', weight: 3 } },
+    { key: 'offroad', kinds: [4], style: { color: '#ffb020', weight: 3, dashArray: '2 7' } },
+    { key: 'water', kinds: [5], style: { color: '#7df9ff', weight: 3, dashArray: '2 7' } },
   ],
   // Where each stop's screenshot lives (path from stops.json is relative to this).
   screenshots: 'upstream/',
@@ -52,7 +52,8 @@ export const CONFIG = {
   storageKey: 'gta6-ruta-v1',
 };
 
-// Spanish names for the upstream category keys (falls back to the upstream English name).
+// Spanish names for the upstream category keys. A category without one, and every category in
+// any other language, shows its upstream (English) name.
 export const CATEGORY_NAMES = {
   card: 'Cartas coleccionables',
   vehicle: 'Vehículos destacados',

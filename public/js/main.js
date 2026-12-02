@@ -1,11 +1,12 @@
 // Page logic: map, markers, panel, persistence. The route itself is computed in worker.js.
 // All text that comes from the data files is inserted with textContent, never as HTML.
-import { bindCommunityDialogs, communityPhoto, initCommunity, popupExtras } from './community.js';
+import { bindCommunityDialogs, communityPhoto, initCommunity, popupExtras, refreshCommunity } from './community.js';
 import { CATEGORY_NAMES, CONFIG } from './config.js';
 import { $, el } from './dom.js';
+import { LANGUAGES, language, locale, pickLanguage, setLanguage, t, translatePage } from './i18n.js';
 
 const L = window.L;
-const number = new Intl.NumberFormat('es-ES');
+let number = new Intl.NumberFormat(locale()); // replaced when the language changes
 // Hints about the project folder only make sense to the owner running the page on their own machine.
 const LOCAL = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
 const norm = (text) => text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -25,7 +26,7 @@ function duration(seconds) {
 // ---------- state ----------
 let stops = [];
 let S = 0;
-let categories = []; // { key, label, colour, total }
+let categories = []; // { key, label (in the current language), english, colour, total }
 const catByKey = new Map();
 let found; // Uint8Array(S)
 const kindOff = new Set(); // category keys left out of the route
@@ -64,6 +65,48 @@ let solveTimer = 0;
 let solveFresh = false;
 let workerReady = false; // the worker cannot solve until it has loaded the matrix and graph
 let toastTimer = 0;
+
+// ---------- foldable panel sections ----------
+// Which sections are folded is a viewing preference, not progress: it has its own storage entry, so it
+// is applied before the data loads and survives "Borrar progreso".
+const SECTIONS_KEY = `${CONFIG.storageKey}-sections`;
+const sectionOpen = new Map(); // data-sec name -> unfolded?, only for the sections the user has toggled
+
+function setSection(name, open, remember = true) {
+  const section = document.querySelector(`.sec[data-sec="${name}"]`);
+  if (!section) return;
+  section.classList.toggle('collapsed', !open);
+  section.querySelector('.sec-head button').setAttribute('aria-expanded', String(open));
+  if (!remember) return;
+  sectionOpen.set(name, open);
+  try {
+    localStorage.setItem(SECTIONS_KEY, JSON.stringify(Object.fromEntries(sectionOpen)));
+  } catch {
+    // storage unavailable: the sections go back to their defaults on reload
+  }
+}
+
+function bindSections() {
+  let saved = null;
+  try {
+    saved = JSON.parse(localStorage.getItem(SECTIONS_KEY) || 'null');
+  } catch {
+    saved = null;
+  }
+  for (const section of document.querySelectorAll('.sec[data-sec]')) {
+    const name = section.dataset.sec;
+    if (saved && typeof saved[name] === 'boolean') {
+      sectionOpen.set(name, saved[name]);
+      setSection(name, saved[name], false);
+    }
+    section.querySelector('.sec-head button').addEventListener('click', () => setSection(name, section.classList.contains('collapsed')));
+  }
+}
+
+/** The short text shown on a section's header while it is folded. */
+const sectionHint = (name, text) => {
+  $(`hint-${name}`).textContent = text;
+};
 
 // ---------- persistence ----------
 function save() {
@@ -156,7 +199,7 @@ function startWorker() {
   if (worker) return;
   worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
   worker.onmessage = onWorkerMessage;
-  worker.onerror = (event) => fatal(`No se pudo iniciar el cálculo de rutas.\n${event.message || ''}`);
+  worker.onerror = (event) => fatal(`${t('fatal.worker')}\n${event.message || ''}`);
   worker.postMessage({
     type: 'init',
     base: new URL(CONFIG.generated, document.baseURI).href,
@@ -171,11 +214,7 @@ function onWorkerMessage(event) {
     workerReady = true;
     scheduleSolve(true);
   } else if (msg.type === 'error') {
-    fatal(
-      msg.message === 'STALE_DATA'
-        ? 'Los datos del mapa se han actualizado mientras tenías la página abierta.\nRecárgala para seguir (tu progreso se conserva).'
-        : `No se pudo calcular la ruta.\n${msg.message}`,
-    );
+    fatal(msg.message === 'STALE_DATA' ? t('fatal.stale') : `${t('fatal.route')}\n${msg.message}`);
   } else if (msg.req === req) {
     if (msg.type === 'route') {
       order = msg.order;
@@ -214,7 +253,7 @@ function setFound(i, value) {
   renderAll();
   scheduleSolve();
   map.closePopup();
-  toast(value ? `Conseguido: ${stops[i].name}` : `Pendiente otra vez: ${stops[i].name}`, () => {
+  toast(t(value ? 'item.found' : 'item.pendingAgain', { name: stops[i].name }), () => {
     start = before.start;
     setFoundSilently(i, !value);
   });
@@ -325,8 +364,12 @@ function setBaseMap(name) {
     L.tileLayer(url, { tileSize: 256, noWrap: true, bounds, keepBuffer: 3, ...options }).addTo(map),
   );
   $('map').style.background = spec.water;
-  const other = Object.keys(CONFIG.baseMaps).find((key) => key !== name) || name;
-  $('opt-style').textContent = `Mapa: ${spec.label} (cambiar a ${CONFIG.baseMaps[other].label})`;
+  renderBaseMapButton();
+}
+
+function renderBaseMapButton() {
+  const other = Object.keys(CONFIG.baseMaps).find((key) => key !== baseMap) || baseMap;
+  $('opt-style').textContent = t('opt.map', { current: t(`basemap.${baseMap}`), other: t(`basemap.${other}`) });
 }
 
 function createMap() {
@@ -398,8 +441,8 @@ function createMap() {
     const content = el(
       'div',
       { class: 'popup' },
-      el('p', { text: 'Punto del mapa' }),
-      el('div', { class: 'buttons' }, el('button', { type: 'button', class: 'primary', text: 'Empezar la ruta aquí', onclick: () => setStart(point) })),
+      el('p', { text: t('start.mapPoint') }),
+      el('div', { class: 'buttons' }, el('button', { type: 'button', class: 'primary', text: t('start.here'), onclick: () => setStart(point) })),
     );
     L.popup().setLatLng(event.latlng).setContent(content).openOn(map);
   });
@@ -411,10 +454,10 @@ function openPopup(i) {
   const cat = catByKey.get(s.kind);
   const where = [cat.label, s.type, s.area].filter((part, k, all) => part && all.indexOf(part) === k).join(' · ');
   let status;
-  if (found[i]) status = 'Conseguido';
-  else if (!start) status = 'Fija el punto de inicio para ver su posición en la ruta';
-  else if (rank[i] >= 0) status = `Parada ${number.format(rank[i] + 1)} de ${number.format(order.length)} en la ruta`;
-  else status = kindOff.has(s.kind) ? 'Su categoría está fuera de la ruta' : 'Calculando su posición en la ruta…';
+  if (found[i]) status = t('popup.found');
+  else if (!start) status = t('popup.noStart');
+  else if (rank[i] >= 0) status = t('popup.rank', { n: number.format(rank[i] + 1), total: number.format(order.length) });
+  else status = t(kindOff.has(s.kind) ? 'popup.off' : 'popup.wait');
   const content = el(
     'div',
     { class: 'popup' },
@@ -426,14 +469,14 @@ function openPopup(i) {
   const own = ownPhotos.get(s.id);
   const src = community ? community.url : own ? CONFIG.ownPhotos + encodeURIComponent(own) : s.screenshot ? CONFIG.screenshots + s.screenshot : '';
   if (src) {
-    const image = el('img', { src, alt: `Captura del lugar: ${s.name}` });
-    content.append(el('a', { class: 'shot', href: src, target: '_blank', rel: 'noopener', title: 'Abrir la captura a tamaño completo' }, image));
+    const image = el('img', { src, alt: t('popup.shotAlt', { name: s.name }) });
+    content.append(el('a', { class: 'shot', href: src, target: '_blank', rel: 'noopener', title: t('popup.shotOpen') }, image));
   }
   if (s.description) content.append(el('p', { text: s.description }));
   if (!src) {
     const terms = `GTA 6 ${s.name} ${cat.english} location`;
     const href = CONFIG.imageSearch.replace('%s', encodeURIComponent(terms));
-    content.append(el('p', {}, el('a', { class: 'find', href, target: '_blank', rel: 'noopener noreferrer', text: 'Sin captura todavía · buscar fotos de este sitio ↗' })));
+    content.append(el('p', {}, el('a', { class: 'find', href, target: '_blank', rel: 'noopener noreferrer', text: t('popup.noShot') })));
   }
   if (!own && LOCAL) {
     const file = `${s.id}.png`;
@@ -441,10 +484,10 @@ function openPopup(i) {
       el(
         'p',
         { class: 'own dim' },
-        'Tu captura: guárdala en public/photos como ',
+        t('popup.ownHint'),
         el('code', { text: file }),
         ' ',
-        el('button', { type: 'button', class: 'link', text: 'Copiar nombre', onclick: () => copyText(file) }),
+        el('button', { type: 'button', class: 'link', text: t('popup.copyName'), onclick: () => copyText(file) }),
       ),
     );
   }
@@ -457,10 +500,10 @@ function openPopup(i) {
       el('button', {
         type: 'button',
         class: found[i] ? '' : 'primary',
-        text: found[i] ? 'Desmarcar' : '✓ Conseguido',
+        text: t(found[i] ? 'popup.unmark' : 'next.done'),
         onclick: () => setFound(i, !found[i]),
       }),
-      el('button', { type: 'button', text: 'Empezar la ruta aquí', onclick: () => setStart({ stop: s.id }) }),
+      el('button', { type: 'button', text: t('start.here'), onclick: () => setStart({ stop: s.id }) }),
     ),
   );
   L.popup({ offset: [0, -4], maxWidth: 340, minWidth: 300 }).setLatLng([-s.y, s.x]).setContent(content).openOn(map);
@@ -508,14 +551,14 @@ function renderStart() {
     startMarker.remove();
     startMarker = null;
   }
-  let text = 'Sin punto de inicio: el mapa muestra solo los puntos. Pulsa el botón y haz clic en el mapa.';
+  let text = t('start.none');
   let at = null;
   if (start && start.stop !== undefined) {
     const s = stops[indexById.get(start.stop)];
-    text = `Inicio: ${s.name}.`;
+    text = t('start.atStop', { name: s.name });
     at = [-s.y, s.x];
   } else if (start) {
-    text = 'Inicio: punto fijado en el mapa.';
+    text = t('start.atPoint');
     at = [-start.y, start.x];
   }
   if (at) {
@@ -527,8 +570,9 @@ function renderStart() {
     }).addTo(map);
   }
   $('start-text').textContent = text;
+  sectionHint('start', !start ? t('hint.noStart') : start.stop !== undefined ? stops[indexById.get(start.stop)].name : t('hint.mapPoint'));
   $('start-clear').hidden = !start;
-  $('start-set').textContent = start ? 'Cambiar punto de inicio' : 'Fijar punto de inicio';
+  $('start-set').textContent = t(start ? 'start.change' : 'start.set');
   $('start-set').classList.toggle('primary', !start);
   $('legend').hidden = !start;
 }
@@ -537,24 +581,24 @@ function renderStart() {
 function renderStats() {
   let nFound = 0;
   for (let i = 0; i < S; i++) nFound += found[i];
-  $('stat-found').textContent = `${number.format(nFound)} / ${number.format(S)} conseguidos`;
+  $('stat-found').textContent = t('stats.found', { found: number.format(nFound), total: number.format(S) });
   let wanted = 0; // pending stops in the selected categories
   for (let i = 0; i < S; i++) if (!found[i] && !kindOff.has(stops[i].kind)) wanted++;
-  $('stat-rest').textContent = start ? `· ${number.format(order.length)} en la ruta` : `· ${number.format(wanted)} por buscar`;
+  $('stat-rest').textContent = start ? t('stats.inRoute', { n: number.format(order.length) }) : t('stats.wanted', { n: number.format(wanted) });
   $('progress-bar').style.width = `${S ? (100 * nFound) / S : 0}%`;
   const bar = $('progress-bar').parentElement;
   bar.setAttribute('aria-valuemax', S);
   bar.setAttribute('aria-valuenow', nFound);
   const total = lengths.reduce((a, b) => a + b, 0);
   let text;
-  if (!start) text = 'Elige qué buscar y fija el punto de inicio para calcular la ruta.';
-  else if (!order.length) text = !wanted ? 'No queda nada en la ruta.' : workerReady ? 'Calculando la ruta…' : 'Descargando los datos de ruta (unos 20 MB)…';
+  if (!start) text = t('stats.noStart');
+  else if (!order.length) text = t(!wanted ? 'stats.nothing' : workerReady ? 'stats.solving' : 'stats.downloading');
   else {
     const parts = CONFIG.routeGroups.map((group) => {
       const units = group.kinds.reduce((sum, kind) => sum + (lengths[kind] || 0), 0);
-      return units > 0 ? `${group.label} ${km(units)}` : null;
+      return units > 0 ? `${t(`group.${group.key}`)} ${km(units)}` : null;
     });
-    text = `Ruta restante ≈ ${duration(totalSeconds)} · ${km(total)} km (${parts.filter(Boolean).join(' · ')})${solving ? ' · optimizando…' : ''}`;
+    text = t('stats.route', { time: duration(totalSeconds), km: km(total), parts: parts.filter(Boolean).join(' · ') }) + (solving ? t('stats.optimising') : '');
   }
   $('stat-distance').textContent = text;
 }
@@ -562,16 +606,17 @@ function renderStats() {
 function renderNext() {
   const box = $('next');
   if (!order.length) {
-    box.hidden = true;
+    box.hidden = true; // the whole section, header included; folding only ever hides its body
     return;
   }
   const i = order[0];
   const s = stops[i];
   const cat = catByKey.get(s.kind);
   box.hidden = false;
+  sectionHint('next', s.name);
   $('next-dot').style.background = cat.colour;
   $('next-name').textContent = s.name;
-  const distance = legSeconds[0] > 0 ? ` · a ≈ ${duration(legSeconds[0])} (${km(legLength[0])} km)` : '';
+  const distance = legSeconds[0] > 0 ? t('next.away', { time: duration(legSeconds[0]), km: km(legLength[0]) }) : '';
   $('next-meta').textContent = [cat.label, s.area].filter(Boolean).join(' · ') + distance;
   $('next-done').onclick = () => setFound(i, true);
   $('next-show').onclick = () => focusStop(i);
@@ -580,6 +625,8 @@ function renderNext() {
 function renderChips() {
   const box = $('chips');
   box.replaceChildren();
+  const included = categories.filter((cat) => !kindOff.has(cat.key)).length;
+  sectionHint('cats', included === categories.length ? t('hint.all') : included ? t('hint.some', { n: included, total: categories.length }) : t('hint.none'));
   for (const cat of categories) {
     let done = 0;
     for (let i = 0; i < S; i++) if (stops[i].kind === cat.key && found[i]) done++;
@@ -591,7 +638,7 @@ function renderChips() {
           type: 'button',
           class: 'chip',
           'aria-pressed': String(on),
-          title: on ? 'Quitar de la ruta' : 'Añadir a la ruta',
+          title: t(on ? 'cat.remove' : 'cat.add'),
           onclick: () => toggleCategory(cat.key),
         },
         el('span', { class: 'dot', style: { background: cat.colour } }),
@@ -614,7 +661,7 @@ function listItems() {
   }
   // route order first, then pending stops outside the route, then collected ones
   const weight = (i) => (found[i] ? 2e9 : rank[i] >= 0 ? rank[i] : 1e9);
-  items.sort((a, b) => weight(a) - weight(b) || stops[a].name.localeCompare(stops[b].name, 'es'));
+  items.sort((a, b) => weight(a) - weight(b) || stops[a].name.localeCompare(stops[b].name, language()));
   return items;
 }
 
@@ -623,14 +670,17 @@ function renderList() {
   const list = $('list');
   const scroll = list.scrollTop;
   list.replaceChildren();
-  const what = show === 'pending' ? 'pendientes' : show === 'found' ? 'conseguidos' : 'coleccionables';
+  const count = t(`list.${show}`, { n: number.format(items.length) }); // list.pending, list.found or list.all
+  sectionHint('list', count);
   $('list-info').textContent = query.trim()
-    ? `${number.format(items.length)} ${what} para «${query.trim()}»`
-    : `${number.format(items.length)} ${what}${show === 'found' || !order.length ? '' : ', en orden de ruta'}`;
+    ? t('list.for', { count, query: query.trim() })
+    : show === 'found' || !order.length
+      ? count
+      : t('list.inRouteOrder', { count });
   for (const i of items.slice(0, listLimit)) {
     const s = stops[i];
     const cat = catByKey.get(s.kind);
-    const box = el('input', { type: 'checkbox', 'aria-label': `Conseguido: ${s.name}` });
+    const box = el('input', { type: 'checkbox', 'aria-label': t('item.found', { name: s.name }) });
     box.checked = !!found[i];
     box.addEventListener('click', (event) => event.stopPropagation());
     box.addEventListener('change', () => setFound(i, box.checked));
@@ -657,7 +707,7 @@ function renderList() {
       el('li', {}, el('button', {
         type: 'button',
         class: 'more',
-        text: `Mostrar ${number.format(Math.min(CONFIG.listPage, items.length - listLimit))} más`,
+        text: t('list.more', { n: number.format(Math.min(CONFIG.listPage, items.length - listLimit)) }),
         onclick: () => {
           listLimit += CONFIG.listPage;
           renderList();
@@ -685,7 +735,7 @@ function toast(text, undo) {
       el('button', {
         type: 'button',
         class: 'link',
-        text: 'Deshacer',
+        text: t('undo'),
         onclick: () => {
           box.hidden = true;
           undo();
@@ -703,9 +753,9 @@ function toast(text, undo) {
 async function copyText(text) {
   try {
     await navigator.clipboard.writeText(text);
-    toast(`Copiado: ${text}`);
+    toast(t('copied', { text }));
   } catch {
-    toast(`Nombre del archivo: ${text}`);
+    toast(t('copyFallback', { text }));
   }
 }
 
@@ -721,7 +771,11 @@ async function loadOwnPhotos() {
   } catch {
     // no listing: nothing to show
   }
-  if (LOCAL) $('photos-info').textContent = `Tus capturas: ${number.format(ownPhotos.size)} en la carpeta public/photos (recarga la página después de añadir alguna).`;
+  renderPhotosInfo();
+}
+
+function renderPhotosInfo() {
+  if (LOCAL) $('photos-info').textContent = t('opt.ownPhotos', { n: number.format(ownPhotos.size) });
 }
 
 function fatal(text) {
@@ -763,7 +817,7 @@ function bindPanel() {
     save();
   });
   $('opt-reset').addEventListener('click', () => {
-    if (!window.confirm('¿Borrar todo el progreso? Se desmarcarán todos los coleccionables y se quitará el inicio.')) return;
+    if (!window.confirm(t('opt.resetConfirm'))) return;
     found.fill(0);
     refreshAllMarkers();
     setStart(null);
@@ -775,6 +829,7 @@ function bindPanel() {
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
     if (event.key === '/' && !typing) {
       event.preventDefault();
+      setSection('list', true); // the search box lives in the list section
       $('search').focus();
     } else if (event.key === 'Escape' && picking) {
       setPicking(false);
@@ -786,32 +841,83 @@ function bindPanel() {
   });
 }
 
-function renderCredit(source) {
+let source = {}; // stops.json "source": where the data came from
+let build = null; // stops.json "build": speeds and other facts of the build
+let attribution = ''; // the credit currently shown in the map's corner
+
+function renderCredit() {
   const repo = /^https:\/\//.test(source.repository) ? source.repository : 'https://github.com/fbritoferreira/gta6';
   const date = String(source.commit_date || '').slice(0, 10);
   const link = (href, text) => el('a', { href, target: '_blank', rel: 'noopener noreferrer', text });
-  $('credit').append(
-    'Mapa y datos de ',
+  $('credit').replaceChildren(
+    t('credit.before'),
     link(repo, 'Open GTA 6 Map'),
     ' (fbritoferreira), ',
     link('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0'),
-    `, modificados aquí para calcular rutas${date ? ` · datos del ${date}` : ''}. Proyecto de fans sin relación con Rockstar Games ni Take-Two.`,
+    t('credit.modified') + (date ? t('credit.date', { date }) : '') + t('credit.fan'),
   );
-  map.attributionControl.addAttribution('Open GTA 6 Map (fbritoferreira), CC BY 4.0, modificado');
-  const legend = $('legend');
-  for (const { label, style } of CONFIG.routeGroups) {
-    const line = el('i', { class: style.dashArray ? 'dashed' : '', style: { borderTopColor: style.color, borderTopWidth: `${Math.round(style.weight)}px` } });
-    legend.append(el('span', {}, line, el('span', { text: label })));
-  }
+  if (attribution) map.attributionControl.removeAttribution(attribution);
+  attribution = t('credit.map');
+  map.attributionControl.addAttribution(attribution);
+  $('legend').replaceChildren(
+    ...CONFIG.routeGroups.map(({ key, style }) => {
+      const line = el('i', { class: style.dashArray ? 'dashed' : '', style: { borderTopColor: style.color, borderTopWidth: `${Math.round(style.weight)}px` } });
+      return el('span', {}, line, el('span', { text: t(`group.${key}`) }));
+    }),
+  );
 }
 
-function renderSpeeds(build) {
+function renderSpeeds() {
   if (!build || !Array.isArray(build.speed_kmh)) return;
-  const speeds = build.speed_kmh.map((v, k) => `${CONFIG.kindNames[k] || build.kinds[k]} ${number.format(v)} km/h`);
-  $('speeds').textContent = `Velocidades medias supuestas para calcular tiempos: ${speeds.join(' · ')}. Solo la de autopista sale de una medición; el resto son estimaciones.`;
+  const speeds = build.speed_kmh.map((v, k) => `${t(`kind.${k}`)} ${number.format(v)} km/h`);
+  $('speeds').textContent = t('opt.speeds', { speeds: speeds.join(' · ') });
+}
+
+// ---------- language ----------
+// Like the folded sections, the language is a viewing preference with its own storage entry.
+const LANGUAGE_KEY = `${CONFIG.storageKey}-lang`;
+let drawn = false; // the script-drawn parts of the page exist and can be redrawn in another language
+
+function applyLanguage(code, remember = false) {
+  setLanguage(code);
+  number = new Intl.NumberFormat(locale());
+  translatePage();
+  $('opt-lang').value = language();
+  if (remember) {
+    try {
+      localStorage.setItem(LANGUAGE_KEY, language());
+    } catch {
+      // storage unavailable: the language is chosen again from the browser's on reload
+    }
+  }
+  if (!drawn) return;
+  renderBaseMapButton();
+  renderCredit();
+  renderSpeeds();
+  renderPhotosInfo();
+  renderAll();
+  refreshCommunity();
+  $('toast').hidden = true;
+  if (popupItem && indexById.has(popupItem)) openPopup(indexById.get(popupItem));
+  else map.closePopup();
+}
+
+function bindLanguage() {
+  const select = $('opt-lang');
+  for (const [code, name] of Object.entries(LANGUAGES)) select.append(el('option', { value: code, text: name }));
+  select.addEventListener('change', () => applyLanguage(select.value, true));
+  let saved = null;
+  try {
+    saved = localStorage.getItem(LANGUAGE_KEY);
+  } catch {
+    saved = null;
+  }
+  applyLanguage(pickLanguage(saved, navigator.languages || [navigator.language]));
 }
 
 async function main() {
+  bindSections();
+  bindLanguage();
   let data;
   try {
     // no-cache = always check with the server, so a visitor never starts from an outdated list of stops
@@ -819,7 +925,7 @@ async function main() {
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     data = await response.json();
   } catch (error) {
-    fatal(`Faltan los datos de la ruta (${error.message}).\nEjecuta en la carpeta del proyecto:\nnpm run fetch:data\nnpm run build:data`);
+    fatal(t('fatal.noData', { error: error.message }));
     return;
   }
   stops = data.stops;
@@ -831,21 +937,33 @@ async function main() {
   const totals = new Map();
   for (const s of stops) totals.set(s.kind, (totals.get(s.kind) || 0) + 1);
   categories = data.categories
-    .map((c) => ({ key: c.key, label: CATEGORY_NAMES[c.key] || c.name, english: c.name, colour: c.colour, total: totals.get(c.key) || 0 }))
+    .map((c) => ({
+      key: c.key,
+      english: c.name,
+      colour: c.colour,
+      total: totals.get(c.key) || 0,
+      get label() {
+        return (language() === 'es' && CATEGORY_NAMES[c.key]) || c.name;
+      },
+    }))
     .sort((a, b) => b.total - a.total);
   for (const cat of categories) catByKey.set(cat.key, cat);
   haystack = stops.map((s) => {
     const cat = catByKey.get(s.kind);
-    return norm([s.name, s.type, cat.label, cat.english, s.area, s.id].join(' '));
+    // both names of the category, so a search works whatever language the page is in
+    return norm([s.name, s.type, CATEGORY_NAMES[s.kind] || '', cat.english, s.area, s.id].join(' '));
   });
   restore(indexById);
   await loadOwnPhotos();
 
   createMap();
   bindPanel();
-  renderCredit(data.source || {});
-  renderSpeeds(data.build);
+  source = data.source || {};
+  build = data.build || null;
+  renderCredit();
+  renderSpeeds();
   renderAll();
+  drawn = true;
 
   scheduleSolve(true); // only does something if a start was saved
 

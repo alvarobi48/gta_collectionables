@@ -1,8 +1,11 @@
 # Ruta de coleccionables · GTA VI
 
-Mapa de Leonida con todos los coleccionables y la ruta más rápida para recogerlos. Eliges qué buscar,
-fijas dónde empiezas y la página calcula el recorrido por carretera; al marcar uno como conseguido, la
-ruta se recalcula. El progreso se guarda en el navegador de cada persona, sin cuenta.
+Mapa de Leonida con los coleccionables de [Open GTA 6 Map](https://github.com/fbritoferreira/gta6) y una
+ruta rápida para recogerlos. Eliges qué buscar, fijas dónde empiezas y la página calcula el recorrido por
+carretera; al marcar uno como conseguido, la ruta se recalcula. La ruta es una buena aproximación, no la
+óptima demostrada, y cubre lo que hay en ese mapa, que puede no ser todo lo que hay en el juego. El
+progreso se guarda en el navegador de cada persona, sin cuenta. La web está en español y en inglés (se
+elige en «Opciones»; por defecto, el idioma del navegador).
 
 Proyecto de fans, sin relación con Rockstar Games ni Take-Two.
 

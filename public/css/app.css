@@ -38,8 +38,15 @@ body {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  overflow-y: auto; /* scrolls only when the unfolded sections cannot fit: mostly on a phone */
   background: var(--panel);
   border-right: 1px solid var(--line);
+}
+
+.head,
+.sec:not(.grow),
+.foot {
+  flex: none;
 }
 
 .head {
@@ -95,17 +102,7 @@ h1 {
   color: var(--dim);
 }
 
-.label {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--dim);
-}
-
 .next {
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--line);
   background: linear-gradient(180deg, rgba(255, 46, 136, 0.1), transparent);
 }
 
@@ -113,7 +110,7 @@ h1 {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin: 6px 0 10px;
+  margin: 2px 0 10px;
 }
 
 .next-text {
@@ -159,7 +156,7 @@ button:hover {
 
 button:focus-visible,
 input:focus-visible,
-summary:focus-visible,
+select:focus-visible,
 .row:focus-visible {
   outline: 2px solid var(--teal);
   outline-offset: 1px;
@@ -189,7 +186,7 @@ button.link {
 }
 
 .filters {
-  padding: 12px 16px 8px;
+  padding: 0 16px 8px;
   border-bottom: 1px solid var(--line);
 }
 
@@ -226,19 +223,11 @@ button.link {
   font-weight: 600;
 }
 
-summary {
-  cursor: pointer;
-  font-size: 12px;
-  color: var(--dim);
-  padding: 4px 0;
-  user-select: none;
-}
-
 .chips {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  padding: 6px 0 4px;
+  padding: 0 0 2px;
   max-height: 132px;
   overflow-y: auto;
 }
@@ -345,7 +334,8 @@ summary {
 }
 
 .foot {
-  padding: 8px 16px 12px;
+  margin-top: auto; /* stays at the bottom when the list is folded */
+  padding-bottom: 12px;
   border-top: 1px solid var(--line);
 }
 
@@ -353,7 +343,7 @@ summary {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 6px 0 4px;
+  padding: 0 0 4px;
 }
 
 .options label {
@@ -364,6 +354,15 @@ summary {
 
 .options input {
   accent-color: var(--pink);
+}
+
+.options select {
+  font: inherit;
+  color: var(--text);
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 5px 8px;
 }
 
 .start-line,
@@ -377,7 +376,7 @@ summary {
 }
 
 .credit {
-  margin: 8px 0 0;
+  margin: 0 16px;
   font-size: 11px;
   line-height: 1.45;
 }
@@ -579,18 +578,28 @@ summary {
   }
 }
 
-/* ---------- setup: categories and starting point ---------- */
-.setup {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 10px 16px 12px;
+/* ---------- foldable panel sections ---------- */
+/* A section is a header button plus a body; main.js toggles .collapsed on the section. The body is
+   hidden with a class rule, not the hidden attribute, which the display rules of its content would beat. */
+.sec {
   border-bottom: 1px solid var(--line);
 }
 
-.setup summary,
-.setup .step {
-  padding: 2px 0;
+.sec-head {
+  margin: 0;
+  font: inherit;
+}
+
+.sec-head button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 11px 16px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  text-align: left;
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.06em;
@@ -598,7 +607,92 @@ summary {
   color: var(--dim);
 }
 
-.setup .start-line {
+.sec-head button:hover {
+  color: var(--text);
+}
+
+.sec-head button:focus-visible {
+  outline-offset: -2px;
+}
+
+.sec-head button::before {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin: -3px 1px 0 2px;
+  border-right: 1.5px solid;
+  border-bottom: 1.5px solid;
+  transform: rotate(45deg);
+}
+
+.sec.collapsed .sec-head button::before {
+  margin-top: 0;
+  transform: rotate(-45deg);
+}
+
+.sec-title {
+  flex: none;
+}
+
+/* what the folded section holds (start point, next stop…), so folding it does not hide its state */
+.sec-hint {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.sec:not(.collapsed) .sec-hint {
+  display: none;
+}
+
+.sec-body {
+  padding: 0 16px 12px;
+}
+
+/* the list takes whatever height is left and scrolls inside */
+.sec.grow:not(.collapsed) {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0px;
+  min-height: 37px; /* its header: when the other sections leave no room, folding one makes it */
+  overflow: hidden;
+  border-bottom: 0;
+}
+
+/* On a phone the panel is short: keep a usable list and let the panel scroll instead. */
+@media (max-width: 760px) {
+  .sec.grow:not(.collapsed) {
+    flex-shrink: 0;
+    min-height: 230px;
+  }
+}
+
+.sec.grow .sec-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+}
+
+.sec.collapsed .sec-body {
+  display: none;
+}
+
+.foot .sec {
+  border-bottom: 0;
+}
+
+.start-line {
+  margin-top: 6px;
   font-size: 12px;
   line-height: 1.4;
 }

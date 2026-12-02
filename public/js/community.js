@@ -2,6 +2,7 @@
 // main.js calls initCommunity() once; if no backend is configured nothing here is ever shown.
 import * as backend from './backend.js';
 import { $, el } from './dom.js';
+import { locale, t } from './i18n.js';
 import { ACCEPT_ATTRIBUTE } from './images.js';
 
 let on = false;
@@ -16,6 +17,11 @@ const previews = []; // object URLs to release when the review screen closes
 
 /** The approved community photo of an item, or null. */
 export const communityPhoto = (itemId) => photos.get(itemId) || null;
+
+/** Redraws the texts of this module that stay on screen (called when the language changes). */
+export function refreshCommunity() {
+  if (on) renderAccount();
+}
 
 export async function initCommunity(options) {
   hooks = { ...hooks, ...options };
@@ -37,9 +43,9 @@ function openAccount() {
 
 function renderAccount() {
   const user = backend.currentUser();
-  $('account-open').textContent = user ? (backend.isAdmin() ? 'Cuenta (admin)' : 'Mi cuenta') : 'Entrar';
+  $('account-open').textContent = t(user ? (backend.isAdmin() ? 'account.admin' : 'account.mine') : 'account.signIn');
   const dialog = $('account-dialog');
-  const close = el('button', { type: 'button', text: 'Cerrar', onclick: () => dialog.close() });
+  const close = el('button', { type: 'button', text: t('close'), onclick: () => dialog.close() });
   if (user) {
     const buttons = el('div', { class: 'buttons' });
     if (backend.isAdmin()) {
@@ -47,7 +53,7 @@ function renderAccount() {
         el('button', {
           type: 'button',
           class: 'primary',
-          text: 'Revisar fotos pendientes',
+          text: t('account.review'),
           onclick: () => {
             dialog.close();
             openReview();
@@ -58,12 +64,12 @@ function renderAccount() {
     buttons.append(
       el('button', {
         type: 'button',
-        text: 'Salir de la cuenta',
+        text: t('account.signOut'),
         onclick: async () => {
           try {
             await backend.signOut();
             dialog.close();
-            hooks.toast('Has salido de tu cuenta.');
+            hooks.toast(t('account.signedOut'));
           } catch (error) {
             hooks.toast(error.message);
           }
@@ -72,48 +78,46 @@ function renderAccount() {
       close,
     );
     dialog.replaceChildren(
-      el('h2', { text: 'Tu cuenta' }),
-      el('p', { text: `Has entrado como ${user.email}${backend.isAdmin() ? ' (administrador).' : '.'}` }),
+      el('h2', { text: t('account.yours') }),
+      el('p', { text: t(backend.isAdmin() ? 'account.asAdmin' : 'account.as', { email: user.email }) }),
       el('p', {
         class: 'dim',
-        text: backend.isAdmin()
-          ? 'Las fotos que subas se publican al momento. Las de los demás esperan a que las apruebes.'
-          : 'Abre un coleccionable en el mapa y pulsa «Enviar una foto de este sitio». Se publicará cuando se apruebe.',
+        text: t(backend.isAdmin() ? 'account.adminNote' : 'account.userNote'),
       }),
       buttons,
     );
     return;
   }
 
-  const email = el('input', { type: 'email', name: 'email', autocomplete: 'email', required: '', placeholder: 'tu@email.com' });
+  const email = el('input', { type: 'email', name: 'email', autocomplete: 'email', required: '', placeholder: t('account.emailPlaceholder') });
   const password = el('input', { type: 'password', name: 'password', autocomplete: 'current-password', required: '', minlength: '6' });
   const message = el('p', { class: 'message', role: 'status' });
-  const enter = el('button', { type: 'submit', class: 'primary', text: 'Entrar' });
-  const create = el('button', { type: 'button', text: 'Crear cuenta' });
+  const enter = el('button', { type: 'submit', class: 'primary', text: t('account.signIn') });
+  const create = el('button', { type: 'button', text: t('account.create') });
   const form = el(
     'form',
     {},
-    el('label', {}, el('span', { text: 'Email' }), email),
-    el('label', {}, el('span', { text: 'Contraseña (6 caracteres o más)' }), password),
+    el('label', {}, el('span', { text: t('account.email') }), email),
+    el('label', {}, el('span', { text: t('account.password') }), password),
     message,
     el('div', { class: 'buttons' }, enter, create, close),
   );
   const act = async (creating) => {
     if (!form.reportValidity()) return;
     enter.disabled = create.disabled = true;
-    message.textContent = creating ? 'Creando la cuenta…' : 'Entrando…';
+    message.textContent = t(creating ? 'account.creating' : 'account.entering');
     try {
       if (creating) {
         const { confirm } = await backend.signUp(email.value.trim(), password.value);
         if (confirm) {
-          message.textContent = 'Cuenta creada. Te hemos enviado un email: abre su enlace para confirmarla y después entra aquí.';
+          message.textContent = t('account.confirm');
           return;
         }
       } else {
         await backend.signIn(email.value.trim(), password.value);
       }
       dialog.close();
-      hooks.toast('Has entrado en tu cuenta.');
+      hooks.toast(t('account.signedIn'));
     } catch (error) {
       message.textContent = error.message;
     } finally {
@@ -126,12 +130,12 @@ function renderAccount() {
   });
   create.addEventListener('click', () => act(true));
   dialog.replaceChildren(
-    el('h2', { text: 'Cuenta (opcional)' }),
-    el('p', { text: 'El mapa y tu progreso funcionan sin cuenta. Solo la necesitas para enviar fotos de sitios que aún no tienen.' }),
+    el('h2', { text: t('account.optional') }),
+    el('p', { text: t('account.why') }),
     form,
     el('p', {
       class: 'dim small',
-      text: 'Guardamos tu email para identificar tu cuenta, y nada más. Las fotos que envíes se publican para todos si se aprueban.',
+      text: t('account.privacy'),
     }),
   );
 }
@@ -141,25 +145,25 @@ function renderAccount() {
 export function popupExtras(itemId) {
   if (!on) return [];
   if (!backend.currentUser()) {
-    return [el('p', { class: 'own dim' }, el('button', { type: 'button', class: 'link', text: 'Entra en tu cuenta para enviar una foto de este sitio', onclick: openAccount }))];
+    return [el('p', { class: 'own dim' }, el('button', { type: 'button', class: 'link', text: t('photo.signInToSend'), onclick: openAccount }))];
   }
-  const label = photos.has(itemId) ? 'Enviar otra foto de este sitio' : 'Enviar una foto de este sitio';
+  const label = t(photos.has(itemId) ? 'photo.sendAnother' : 'photo.send');
   const input = el('input', { type: 'file', accept: ACCEPT_ATTRIBUTE, hidden: '' });
   const button = el('button', { type: 'button', text: label, onclick: () => input.click() });
   input.addEventListener('change', async () => {
     const file = input.files[0];
     if (!file) return;
     button.disabled = true;
-    button.textContent = 'Enviando…';
+    button.textContent = t('photo.sending');
     try {
       const result = await backend.submitPhoto(itemId, file);
       if (result.status === 'approved') {
         photos.set(itemId, result.photo);
-        hooks.toast('Foto publicada.');
+        hooks.toast(t('photo.published'));
         hooks.onPhotosChanged(itemId);
       } else {
-        button.textContent = 'Foto enviada ✓';
-        hooks.toast('Foto enviada. Se verá en el mapa cuando se apruebe.');
+        button.textContent = t('photo.sentShort');
+        hooks.toast(t('photo.sent'));
       }
     } catch (error) {
       button.disabled = false;
@@ -168,7 +172,7 @@ export function popupExtras(itemId) {
     }
     input.value = '';
   });
-  const nodes = [el('p', { class: 'own dim' }, button, input, el('span', { text: ' Solo capturas tuyas del juego.' }))];
+  const nodes = [el('p', { class: 'own dim' }, button, input, el('span', { text: t('photo.ownOnly') }))];
   const photo = photos.get(itemId);
   if (photo && backend.isAdmin()) {
     nodes.push(
@@ -178,13 +182,13 @@ export function popupExtras(itemId) {
         el('button', {
           type: 'button',
           class: 'link danger',
-          text: 'Quitar la foto publicada',
+          text: t('photo.remove'),
           onclick: async () => {
-            if (!window.confirm('¿Quitar esta foto del mapa? Se borra para todos.')) return;
+            if (!window.confirm(t('photo.removeConfirm'))) return;
             try {
               await backend.removePhoto(photo);
               photos.delete(itemId);
-              hooks.toast('Foto quitada.');
+              hooks.toast(t('photo.removed'));
               hooks.onPhotosChanged(itemId);
             } catch (error) {
               hooks.toast(error.message);
@@ -200,13 +204,13 @@ export function popupExtras(itemId) {
 // ---------- admin review ----------
 async function openReview() {
   const dialog = $('review-dialog');
-  const status = el('p', { class: 'message', role: 'status', text: 'Cargando…' });
+  const status = el('p', { class: 'message', role: 'status', text: t('review.loading') });
   const list = el('div', { class: 'review-list' });
   dialog.replaceChildren(
-    el('h2', { text: 'Fotos pendientes de revisión' }),
+    el('h2', { text: t('dialog.review') }),
     status,
     list,
-    el('div', { class: 'buttons' }, el('button', { type: 'button', text: 'Cerrar', onclick: () => dialog.close() })),
+    el('div', { class: 'buttons' }, el('button', { type: 'button', text: t('close'), onclick: () => dialog.close() })),
   );
   if (!dialog.open) dialog.showModal();
   let rows;
@@ -218,21 +222,21 @@ async function openReview() {
   }
   let left = rows.length;
   const count = () => {
-    status.textContent = left ? `${left} por revisar. Aprobar publica la foto para todos; rechazar la borra.` : 'No hay fotos pendientes.';
+    status.textContent = left ? t('review.left', { n: left }) : t('review.none');
   };
   count();
   for (const row of rows) {
-    const image = el('img', { alt: `Foto enviada para ${hooks.itemName(row.item_id)}` });
+    const image = el('img', { alt: t('review.alt', { name: hooks.itemName(row.item_id) }) });
     backend.submissionBlob(row).then(
       (blob) => {
         const url = URL.createObjectURL(blob);
         previews.push(url);
         image.src = url;
       },
-      () => image.replaceWith(el('p', { class: 'dim', text: 'No se pudo cargar la imagen.' })),
+      () => image.replaceWith(el('p', { class: 'dim', text: t('review.loadFailed') })),
     );
-    const approve = el('button', { type: 'button', class: 'primary', text: 'Aprobar' });
-    const reject = el('button', { type: 'button', class: 'danger', text: 'Rechazar' });
+    const approve = el('button', { type: 'button', class: 'primary', text: t('review.approve') });
+    const reject = el('button', { type: 'button', class: 'danger', text: t('review.reject') });
     const card = el(
       'article',
       { class: 'review-card' },
@@ -241,7 +245,7 @@ async function openReview() {
         'div',
         { class: 'review-text' },
         el('strong', { text: hooks.itemName(row.item_id) }),
-        el('span', { class: 'dim', text: `${row.item_id} · enviada el ${new Date(row.created_at).toLocaleDateString('es-ES')}` }),
+        el('span', { class: 'dim', text: t('review.sentOn', { id: row.item_id, date: new Date(row.created_at).toLocaleDateString(locale()) }) }),
         el(
           'div',
           { class: 'buttons' },
@@ -249,7 +253,7 @@ async function openReview() {
           reject,
           el('button', {
             type: 'button',
-            text: 'Ver en el mapa',
+            text: t('next.show'),
             onclick: () => {
               dialog.close();
               hooks.showItem(row.item_id);
@@ -275,10 +279,10 @@ async function openReview() {
       settle(async () => {
         photos.set(row.item_id, await backend.approvePhoto(row));
         hooks.onPhotosChanged(row.item_id);
-      }, 'Foto aprobada y publicada.'),
+      }, t('review.approved')),
     );
     reject.addEventListener('click', () => {
-      if (window.confirm('¿Rechazar esta foto? Se borra definitivamente.')) settle(() => backend.rejectPhoto(row), 'Foto rechazada.');
+      if (window.confirm(t('review.rejectConfirm'))) settle(() => backend.rejectPhoto(row), t('review.rejected'));
     });
     list.append(card);
   }

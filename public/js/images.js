@@ -2,6 +2,8 @@
 // Re-encoding matters, not just size: it drops everything that is not pixels (camera and location
 // metadata, embedded scripts in odd formats), so what gets stored is a plain raster image.
 
+import { t } from './i18n.js';
+
 const ACCEPTED = ['image/png', 'image/jpeg', 'image/webp'];
 export const ACCEPT_ATTRIBUTE = ACCEPTED.join(',');
 
@@ -12,12 +14,12 @@ const encode = (canvas, type, quality) => new Promise((resolve) => canvas.toBlob
  * and no bigger than maxSide pixels on its longest side. Throws an Error with a message for the user.
  */
 export async function prepareImage(file, { maxSide = 1600, maxBytes = 1_000_000 } = {}) {
-  if (!ACCEPTED.includes(file.type)) throw new Error('Formato no admitido: usa una imagen PNG, JPG o WebP.');
+  if (!ACCEPTED.includes(file.type)) throw new Error(t('img.format'));
   let bitmap;
   try {
     bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
   } catch {
-    throw new Error('No se pudo leer la imagen.');
+    throw new Error(t('img.unreadable'));
   }
   const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement('canvas');
@@ -32,5 +34,5 @@ export async function prepareImage(file, { maxSide = 1600, maxBytes = 1_000_000 
       if (blob && blob.type === type && blob.size <= maxBytes) return blob;
     }
   }
-  throw new Error('La imagen sigue siendo demasiado grande después de reducirla.');
+  throw new Error(t('img.tooBig'));
 }

@@ -3,6 +3,7 @@
 // The rules about who may do what live in the database (supabase/schema.sql), not here: this file
 // only makes the calls, and a call the rules forbid simply fails.
 import { CONFIG } from './config.js';
+import { t } from './i18n.js';
 import { prepareImage } from './images.js';
 
 const LOCAL = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
@@ -37,7 +38,7 @@ function loadScript(src) {
     const script = document.createElement('script');
     script.src = src;
     script.onload = resolve;
-    script.onerror = () => reject(new Error(`No se pudo cargar ${src}`));
+    script.onerror = () => reject(new Error(t('err.script', { src })));
     document.head.append(script);
   });
 }
@@ -46,17 +47,18 @@ function loadScript(src) {
 function friendly(error) {
   const message = String((error && error.message) || error || '');
   const code = String((error && error.code) || '');
-  if (/invalid login credentials/i.test(message)) return 'Email o contraseña incorrectos.';
-  if (/already registered|already been registered/i.test(message)) return 'Ya existe una cuenta con ese email.';
-  if (/email not confirmed/i.test(message)) return 'Confirma tu email con el enlace que te enviamos y vuelve a entrar.';
-  if (/at least (\d+) characters/i.test(message)) return `La contraseña debe tener al menos ${message.match(/at least (\d+)/i)[1]} caracteres.`;
-  if (/rate limit|too many/i.test(message)) return 'Demasiados intentos. Espera unos minutos y prueba otra vez.';
-  if (/valid email|invalid email|invalid format/i.test(message)) return 'Ese email no parece válido.';
-  if (code === '23505' || /duplicate key/i.test(message)) return 'Ya tienes una foto pendiente de revisión para este sitio.';
-  if (/demasiadas fotos pendientes/i.test(message)) return message;
-  if (/row-level security|permission denied|not authorized|unauthorized/i.test(message)) return 'No tienes permiso para hacer eso.';
-  if (/failed to fetch|networkerror|load failed/i.test(message)) return 'El servicio de cuentas no responde ahora mismo. Inténtalo más tarde.';
-  return message || 'Algo ha fallado.';
+  if (/invalid login credentials/i.test(message)) return t('err.credentials');
+  if (/already registered|already been registered/i.test(message)) return t('err.exists');
+  if (/email not confirmed/i.test(message)) return t('err.unconfirmed');
+  if (/at least (\d+) characters/i.test(message)) return t('err.passwordLength', { n: message.match(/at least (\d+)/i)[1] });
+  if (/rate limit|too many/i.test(message)) return t('err.rateLimit');
+  if (/valid email|invalid email|invalid format/i.test(message)) return t('err.email');
+  if (code === '23505' || /duplicate key/i.test(message)) return t('err.duplicate');
+  // raised in Spanish by the pending-limit trigger of supabase/schema.sql
+  if (/demasiadas fotos pendientes/i.test(message)) return t('err.tooManyPending');
+  if (/row-level security|permission denied|not authorized|unauthorized/i.test(message)) return t('err.forbidden');
+  if (/failed to fetch|networkerror|load failed/i.test(message)) return t('err.network');
+  return message || t('err.generic');
 }
 
 /** Awaits a Supabase call and returns its data, or throws an Error with a message for the user. */
@@ -150,7 +152,7 @@ export async function approvedPhotos() {
  * Returns { status: 'pending' } or { status: 'approved', photo: { id, path, url } }.
  */
 export async function submitPhoto(itemId, file) {
-  if (!user) throw new Error('Entra en tu cuenta para enviar fotos.');
+  if (!user) throw new Error(t('err.signInFirst'));
   const blob = await prepareImage(file);
   const id = crypto.randomUUID();
   const bucket = admin ? 'photos' : 'submissions';

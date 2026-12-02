@@ -3,102 +3,144 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Ruta de coleccionables · GTA VI</title>
+    <title data-i18n="app.title">Ruta de coleccionables · GTA VI</title>
     <link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
     <link rel="stylesheet" href="css/app.css" />
   </head>
   <body>
     <div id="app">
-      <aside id="panel" aria-label="Coleccionables y ruta">
+      <aside id="panel" aria-label="Coleccionables y ruta" data-i18n-attrs="aria-label=panel.label">
         <header class="head">
           <div class="title">
             <div class="title-text">
-              <h1>Ruta de coleccionables</h1>
+              <h1 data-i18n="app.name">Ruta de coleccionables</h1>
               <span class="tag">GTA VI · Leonida</span>
             </div>
-            <button type="button" class="account" id="account-open" hidden>Entrar</button>
+            <button type="button" class="account" id="account-open" hidden></button>
           </div>
-          <div class="progress" role="progressbar" aria-label="Coleccionables conseguidos" aria-valuemin="0">
+          <div class="progress" role="progressbar" aria-label="Coleccionables conseguidos" data-i18n-attrs="aria-label=progress.label" aria-valuemin="0">
             <div class="progress-bar" id="progress-bar"></div>
           </div>
           <p class="stats"><strong id="stat-found">–</strong> <span id="stat-rest"></span></p>
-          <p class="stats dim" id="stat-distance">Cargando datos…</p>
+          <p class="stats dim" id="stat-distance" data-i18n="loading">Cargando datos…</p>
         </header>
 
-        <section class="setup">
-          <details class="cats" open>
-            <summary>1 · Qué quieres buscar</summary>
+        <!-- Texts: the Spanish here is what shows before the scripts run; js/i18n.js then fills every
+             data-i18n / data-i18n-attrs element in the visitor's language. -->
+        <!-- Each section folds from its header; main.js (bindSections) remembers which ones are folded. -->
+        <section class="sec" data-sec="cats">
+          <h2 class="sec-head">
+            <button type="button" aria-expanded="true" aria-controls="sec-cats">
+              <span class="sec-title" data-i18n="sec.cats">1 · Qué quieres buscar</span>
+              <span class="sec-hint" id="hint-cats"></span>
+            </button>
+          </h2>
+          <div class="sec-body" id="sec-cats">
             <div class="chips" id="chips"></div>
-          </details>
-          <span class="label step">2 · Desde dónde sales</span>
-          <div class="buttons">
-            <button type="button" class="primary" id="start-set">Fijar punto de inicio</button>
-            <button type="button" id="start-clear" hidden>Quitar</button>
           </div>
-          <p class="dim start-line" id="start-text"></p>
         </section>
 
-        <section class="next" id="next" hidden>
-          <span class="label">Siguiente parada</span>
-          <div class="next-row">
-            <span class="dot" id="next-dot"></span>
-            <div class="next-text">
-              <strong id="next-name"></strong>
-              <span class="dim" id="next-meta"></span>
+        <section class="sec" data-sec="start">
+          <h2 class="sec-head">
+            <button type="button" aria-expanded="true" aria-controls="sec-start">
+              <span class="sec-title" data-i18n="sec.start">2 · Desde dónde sales</span>
+              <span class="sec-hint" id="hint-start"></span>
+            </button>
+          </h2>
+          <div class="sec-body" id="sec-start">
+            <div class="buttons">
+              <button type="button" class="primary" id="start-set" data-i18n="start.set">Fijar punto de inicio</button>
+              <button type="button" id="start-clear" data-i18n="start.clear" hidden>Quitar</button>
+            </div>
+            <p class="dim start-line" id="start-text"></p>
+          </div>
+        </section>
+
+        <section class="sec next" data-sec="next" id="next" hidden>
+          <h2 class="sec-head">
+            <button type="button" aria-expanded="true" aria-controls="sec-next">
+              <span class="sec-title" data-i18n="sec.next">Siguiente parada</span>
+              <span class="sec-hint" id="hint-next"></span>
+            </button>
+          </h2>
+          <div class="sec-body" id="sec-next">
+            <div class="next-row">
+              <span class="dot" id="next-dot"></span>
+              <div class="next-text">
+                <strong id="next-name"></strong>
+                <span class="dim" id="next-meta"></span>
+              </div>
+            </div>
+            <div class="buttons">
+              <button type="button" class="primary" id="next-done" data-i18n="next.done">✓ Conseguido</button>
+              <button type="button" id="next-show" data-i18n="next.show">Ver en el mapa</button>
             </div>
           </div>
-          <div class="buttons">
-            <button type="button" class="primary" id="next-done">✓ Conseguido</button>
-            <button type="button" id="next-show">Ver en el mapa</button>
-          </div>
         </section>
 
-        <section class="filters">
-          <div class="search">
-            <input id="search" type="search" placeholder="Buscar por nombre, tipo o zona…  ( / )" autocomplete="off" spellcheck="false" aria-label="Buscar coleccionables" />
-          </div>
-          <div class="tabs" role="tablist" aria-label="Qué mostrar en la lista">
-            <button type="button" role="tab" data-show="pending" aria-selected="true">Pendientes</button>
-            <button type="button" role="tab" data-show="found" aria-selected="false">Conseguidos</button>
-            <button type="button" role="tab" data-show="all" aria-selected="false">Todos</button>
+        <section class="sec grow" data-sec="list">
+          <h2 class="sec-head">
+            <button type="button" aria-expanded="true" aria-controls="sec-list">
+              <span class="sec-title" data-i18n="sec.list">Lista</span>
+              <span class="sec-hint" id="hint-list"></span>
+            </button>
+          </h2>
+          <div class="sec-body" id="sec-list">
+            <div class="filters">
+              <div class="search">
+                <input id="search" type="search" placeholder="Buscar por nombre, tipo o zona…  ( / )" autocomplete="off" spellcheck="false" aria-label="Buscar coleccionables" data-i18n-attrs="placeholder=search.placeholder,aria-label=search.label" />
+              </div>
+              <div class="tabs" role="tablist" aria-label="Qué mostrar en la lista" data-i18n-attrs="aria-label=tabs.label">
+                <button type="button" role="tab" data-show="pending" aria-selected="true" data-i18n="tab.pending">Pendientes</button>
+                <button type="button" role="tab" data-show="found" aria-selected="false" data-i18n="tab.found">Conseguidos</button>
+                <button type="button" role="tab" data-show="all" aria-selected="false" data-i18n="tab.all">Todos</button>
+              </div>
+            </div>
+            <p class="list-info dim" id="list-info"></p>
+            <ol class="list" id="list"></ol>
           </div>
         </section>
-
-        <p class="list-info dim" id="list-info"></p>
-        <ol class="list" id="list"></ol>
 
         <footer class="foot">
-          <details>
-            <summary>Opciones</summary>
-            <div class="options">
-              <label><input type="checkbox" id="opt-follow" /> El inicio se mueve al último que marco</label>
-              <label><input type="checkbox" id="opt-hide" /> Ocultar los conseguidos en el mapa</label>
-              <div class="buttons">
-                <button type="button" id="opt-style">Mapa: Día</button>
-                <button type="button" class="danger" id="opt-reset">Borrar progreso</button>
+          <section class="sec collapsed" data-sec="options">
+            <h2 class="sec-head">
+              <button type="button" aria-expanded="false" aria-controls="sec-options">
+                <span class="sec-title" data-i18n="sec.options">Opciones</span>
+                <span class="sec-hint" id="hint-options"></span>
+              </button>
+            </h2>
+            <div class="sec-body" id="sec-options">
+              <div class="options">
+                <label><input type="checkbox" id="opt-follow" /> <span data-i18n="opt.follow">El inicio se mueve al último que marco</span></label>
+                <label><input type="checkbox" id="opt-hide" /> <span data-i18n="opt.hide">Ocultar los conseguidos en el mapa</span></label>
+                <label class="pick"><span data-i18n="opt.language">Idioma</span> <select id="opt-lang"></select></label>
+                <div class="buttons">
+                  <button type="button" id="opt-style"></button>
+                  <button type="button" class="danger" id="opt-reset" data-i18n="opt.reset">Borrar progreso</button>
+                </div>
+                <p class="dim help" id="speeds"></p>
+                <p class="dim help" id="photos-info"></p>
+                <p class="dim help" data-i18n="opt.help">
+                  Clic en un punto: ficha y botón de conseguido. Clic derecho en un punto: marcar o desmarcar al
+                  instante. Clic derecho en el mapa: empezar la ruta ahí.
+                </p>
               </div>
-              <p class="dim help" id="speeds"></p>
-              <p class="dim help" id="photos-info"></p>
-              <p class="dim help">
-                Clic en un punto: ficha y botón de conseguido. Clic derecho en un punto: marcar o desmarcar al
-                instante. Clic derecho en el mapa: empezar la ruta ahí.
-              </p>
             </div>
-          </details>
+          </section>
           <p class="credit dim" id="credit"></p>
         </footer>
       </aside>
 
-      <main id="map" aria-label="Mapa de Leonida"></main>
+      <main id="map" aria-label="Mapa de Leonida" data-i18n-attrs="aria-label=map.label"></main>
       <div id="pick-banner" role="status" hidden>
-        <span>Haz clic en el mapa o en un coleccionable para fijar el inicio</span>
-        <button type="button" class="link" id="pick-cancel">Cancelar</button>
+        <span data-i18n="pick.banner">Haz clic en el mapa o en un coleccionable para fijar el inicio</span>
+        <button type="button" class="link" id="pick-cancel" data-i18n="cancel">Cancelar</button>
       </div>
       <div id="legend" hidden></div>
       <div id="toast" role="status" hidden></div>
       <div id="fatal" hidden></div>
-      <dialog id="account-dialog" class="dialog" aria-label="Cuenta"></dialog>
-      <dialog id="review-dialog" class="dialog wide" aria-label="Fotos pendientes de revisión"></dialog>
+      <dialog id="account-dialog" class="dialog" aria-label="Cuenta" data-i18n-attrs="aria-label=dialog.account"></dialog>
+      <dialog id="review-dialog" class="dialog wide" aria-label="Fotos pendientes de revisión" data-i18n-attrs="aria-label=dialog.review"></dialog>
     </div>
     <script src="vendor/leaflet/leaflet.js"></script>
     <script type="module" src="js/main.js"></script>

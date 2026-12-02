@@ -3,6 +3,7 @@
 import { bindCommunityDialogs, communityOn, communityPhoto, initCommunity, popupExtras, refreshCommunity } from './community.js';
 import { CATEGORY_NAMES, CONFIG } from './config.js';
 import { $, el } from './dom.js';
+import { decodeIds, encodeIds } from './share.js';
 import { LANGUAGES, language, locale, pickLanguage, setLanguage, t, translatePage } from './i18n.js';
 
 const L = window.L;
@@ -67,6 +68,7 @@ let startMarker = null;
 let tileLayers = [];
 let solveTimer = 0;
 let solveFresh = false;
+let downloaded = 0; // percent of the route data downloaded so far
 let workerReady = false; // the worker cannot solve until it has loaded the matrix and graph
 let toastTimer = 0;
 
@@ -231,46 +233,214 @@ function renderSheet() {
 }
 
 // ---------- persistence ----------
+/** Everything worth keeping, as it is stored in the browser and written to an exported file. */
+const snapshot = () => ({
+  found: stops.filter((_, i) => found[i]).map((s) => s.id),
+  off: [...kindOff],
+  start,
+  follow,
+  hideFound,
+  baseMap,
+});
+
 function save() {
   try {
-    localStorage.setItem(
-      CONFIG.storageKey,
-      JSON.stringify({
-        found: stops.filter((_, i) => found[i]).map((s) => s.id),
-        off: [...kindOff],
-        start,
-        follow,
-        hideFound,
-        baseMap,
-      }),
-    );
+    localStorage.setItem(CONFIG.storageKey, JSON.stringify(snapshot()));
   } catch {
     // storage unavailable (private window): progress lasts until the tab closes
   }
 }
 
-function restore(byId) {
+/**
+ * Checks a stored or imported snapshot against today's data: ids and categories that no longer exist
+ * are dropped (the map data changes), anything of the wrong type is ignored. Returns null when it is
+ * not a snapshot at all, otherwise { found: stop indices, unknown: ids dropped, off, start, follow,
+ * hideFound, baseMap } with only the fields that were valid.
+ */
+function readSnapshot(data) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
+  const out = { found: [], unknown: 0, off: [] };
+  for (const id of Array.isArray(data.found) ? data.found : []) {
+    if (indexById.has(id)) out.found.push(indexById.get(id));
+    else out.unknown++;
+  }
+  for (const key of Array.isArray(data.off) ? data.off : []) {
+    if (catByKey.has(key)) out.off.push(key);
+  }
+  const s = data.start;
+  if (s && typeof s === 'object') {
+    if (typeof s.stop === 'string' && indexById.has(s.stop)) out.start = { stop: s.stop };
+    else if (Number.isFinite(s.x) && Number.isFinite(s.y)) out.start = { x: s.x, y: s.y };
+  }
+  if (typeof data.follow === 'boolean') out.follow = data.follow;
+  if (typeof data.hideFound === 'boolean') out.hideFound = data.hideFound;
+  if (typeof data.baseMap === 'string' && Object.hasOwn(CONFIG.baseMaps, data.baseMap)) out.baseMap = data.baseMap;
+  return out;
+}
+
+/** Makes a checked snapshot the page's state; with foundOnly, just its collected marks, added to the current ones. */
+function adopt(snap, foundOnly = false) {
+  for (const i of snap.found) found[i] = 1;
+  if (foundOnly) return;
+  kindOff.clear();
+  for (const key of snap.off) kindOff.add(key);
+  start = snap.start || null;
+  if (snap.follow !== undefined) follow = snap.follow;
+  if (snap.hideFound !== undefined) hideFound = snap.hideFound;
+  if (snap.baseMap !== undefined) baseMap = snap.baseMap;
+}
+
+function restore() {
   let data = null;
   try {
     data = JSON.parse(localStorage.getItem(CONFIG.storageKey) || 'null');
   } catch {
     data = null;
   }
-  if (!data || typeof data !== 'object') return;
-  for (const id of Array.isArray(data.found) ? data.found : []) {
-    if (byId.has(id)) found[byId.get(id)] = 1;
+  const snap = readSnapshot(data);
+  if (snap) adopt(snap);
+}
+
+// ---------- progress out and in: a file, or a link ----------
+// Progress lives only in this browser. A file is the backup; a link carries the collected marks to
+// another device (after the #, so it never reaches the server).
+const EXPORT_APP = 'gta6-ruta';
+
+function exportProgress() {
+  const now = new Date();
+  const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((v) => String(v).padStart(2, '0')).join('-'); // local date
+  const name = `ruta-gta6-progreso-${day}.json`;
+  const text = JSON.stringify({ app: EXPORT_APP, version: 1, exported: now.toISOString(), ...snapshot() }, null, 1);
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  const link = el('a', { href: url, download: name });
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  toast(t('progress.exported', { name }));
+}
+
+async function importFile(file) {
+  let data = null;
+  try {
+    data = JSON.parse(await file.text());
+  } catch {
+    data = null;
   }
-  for (const key of Array.isArray(data.off) ? data.off : []) {
-    if (catByKey.has(key)) kindOff.add(key);
+  const snap = data && data.app === EXPORT_APP ? readSnapshot(data) : null;
+  if (!snap) toast(t('progress.badFile'));
+  else offerProgress(snap, 'file');
+}
+
+/** Asks what to do with a progress that came from a file or a link, then does it. */
+function offerProgress(snap, source) {
+  if (!snap.found.length && source === 'link') {
+    toast(t('progress.empty'));
+    return;
   }
-  const s = data.start;
-  if (s && typeof s === 'object') {
-    if (typeof s.stop === 'string' && byId.has(s.stop)) start = { stop: s.stop };
-    else if (Number.isFinite(s.x) && Number.isFinite(s.y)) start = { x: s.x, y: s.y };
+  const dialog = $('progress-dialog');
+  let mine = 0;
+  for (let i = 0; i < S; i++) mine += found[i];
+  const done = (merge) => {
+    dialog.close();
+    if (!merge) found.fill(0);
+    adopt(snap, merge || source === 'link'); // a link carries the collected marks only
+    $('opt-follow').checked = follow;
+    $('opt-hide').checked = hideFound;
+    setBaseMap(baseMap);
+    save();
+    refreshAllMarkers();
+    setPicking(false);
+    map.closePopup();
+    clearRoute();
+    renderAll();
+    scheduleSolve(true);
+    let total = 0;
+    for (let i = 0; i < S; i++) total += found[i];
+    toast(t('progress.done', { n: number.format(total) }));
+  };
+  const n = number.format(snap.found.length);
+  const lines = [`${source === 'file' ? t('progress.fromFile', { n }) : t('progress.fromLink', { n })} ${t('progress.current', { n: number.format(mine) })}`];
+  if (snap.unknown) lines.push(t('progress.unknown', { n: number.format(snap.unknown) }));
+  if (source === 'file') lines.push(t('progress.replaceNote'));
+  const buttons = el('div', { class: 'buttons' });
+  if (mine) buttons.append(el('button', { type: 'button', class: 'primary', text: t('progress.merge'), onclick: () => done(true) }));
+  buttons.append(
+    el('button', { type: 'button', class: mine ? '' : 'primary', text: t(mine ? 'progress.replace' : 'progress.load'), onclick: () => done(false) }),
+    el('button', { type: 'button', text: t('cancel'), onclick: () => dialog.close() }),
+  );
+  dialog.replaceChildren(el('h2', { text: t('progress.title') }), ...lines.map((text) => el('p', { text })), buttons);
+  if (!dialog.open) dialog.showModal();
+}
+
+const pageAddress = () => location.origin + location.pathname;
+
+/** Hands a link to the user: the phone's share sheet, else the clipboard (then says `copied`), else a box to copy it from. */
+async function giveLink(url, copied) {
+  if (TOUCH && navigator.share) {
+    try {
+      await navigator.share({ title: t('app.name'), url });
+      return;
+    } catch (error) {
+      if (error && error.name === 'AbortError') return; // the user closed the share sheet
+    }
   }
-  if (typeof data.follow === 'boolean') follow = data.follow;
-  if (typeof data.hideFound === 'boolean') hideFound = data.hideFound;
-  if (data.baseMap in CONFIG.baseMaps) baseMap = data.baseMap;
+  try {
+    await navigator.clipboard.writeText(url);
+    toast(copied);
+  } catch {
+    const dialog = $('progress-dialog');
+    const box = el('textarea', { readonly: '', rows: '4', 'aria-label': t('share.manual') });
+    box.value = url;
+    dialog.replaceChildren(
+      el('h2', { text: t('share.manual') }),
+      box,
+      el('div', { class: 'buttons' }, el('button', { type: 'button', text: t('close'), onclick: () => dialog.close() })),
+    );
+    if (!dialog.open) dialog.showModal();
+    box.select();
+  }
+}
+
+function shareProgress() {
+  const ids = snapshot().found;
+  if (!ids.length) toast(t('share.nothing'));
+  else giveLink(`${pageAddress()}#p=${encodeIds(ids)}`, t('share.copied'));
+}
+
+/** Acts on what follows the # of the address: p=<progress> offers to load it, item=<id> opens that collectible. */
+function readAddress() {
+  const fields = location.hash.slice(1).split('&').filter(Boolean);
+  const value = (name) => {
+    const field = fields.find((f) => f.startsWith(`${name}=`));
+    return field === undefined ? null : field.slice(name.length + 1);
+  };
+  const packed = value('p');
+  if (packed !== null) {
+    // once read, the progress leaves the address: a reload must not ask again
+    const rest = fields.filter((f) => !f.startsWith('p='));
+    history.replaceState(null, '', location.pathname + location.search + (rest.length ? `#${rest.join('&')}` : ''));
+    try {
+      const snap = { found: [], unknown: 0, off: [] };
+      for (const id of decodeIds(packed)) {
+        if (indexById.has(id)) snap.found.push(indexById.get(id));
+        else snap.unknown++;
+      }
+      offerProgress(snap, 'link');
+    } catch {
+      toast(t('progress.badLink'));
+    }
+    return;
+  }
+  const item = value('item');
+  if (item === null) return;
+  let id = '';
+  try {
+    id = decodeURIComponent(item);
+  } catch {
+    id = '';
+  }
+  if (indexById.has(id)) focusStop(indexById.get(id));
 }
 
 // ---------- route requests ----------
@@ -290,7 +460,7 @@ function workerStart() {
 function scheduleSolve(fresh = false) {
   solveFresh = solveFresh || fresh;
   if (!start) return;
-  startWorker(); // the ~20 MB of route data are only downloaded once a start is set
+  startWorker(); // the route data (about 8 MB) is only downloaded once a start is set
   if (!workerReady) {
     renderStats();
     return;
@@ -327,12 +497,16 @@ function startWorker() {
     base: new URL(CONFIG.generated, document.baseURI).href,
     buildId,
     stops: stops.map(({ x, y }) => ({ x, y })),
+    bytes: build && build.bytes,
   });
 }
 
 function onWorkerMessage(event) {
   const msg = event.data;
-  if (msg.type === 'ready') {
+  if (msg.type === 'progress') {
+    downloaded = msg.total > 0 ? Math.min(100, Math.floor((100 * msg.loaded) / msg.total)) : 0;
+    if (!workerReady) renderStats();
+  } else if (msg.type === 'ready') {
     workerReady = true;
     scheduleSolve(true);
   } else if (msg.type === 'error') {
@@ -617,6 +791,13 @@ function openPopup(i) {
   }
   content.append(...popupExtras(s.id));
   content.append(
+    el(
+      'p',
+      { class: 'own dim' },
+      el('button', { type: 'button', class: 'link', text: t('popup.copyLink'), onclick: () => giveLink(`${pageAddress()}#item=${encodeURIComponent(s.id)}`, t('link.copied')) }),
+    ),
+  );
+  content.append(
     el('p', { class: 'dim', text: status }),
     el(
       'div',
@@ -716,7 +897,8 @@ function renderStats() {
   const total = lengths.reduce((a, b) => a + b, 0);
   let text;
   if (!start) text = t('stats.noStart');
-  else if (!order.length) text = t(!wanted ? 'stats.nothing' : workerReady ? 'stats.solving' : 'stats.downloading');
+  else if (!order.length && !wanted) text = t('stats.nothing');
+  else if (!order.length) text = workerReady ? t('stats.solving') : t('stats.downloading', { percent: downloaded });
   else {
     const parts = CONFIG.routeGroups.map((group) => {
       const units = group.kinds.reduce((sum, kind) => sum + (lengths[kind] || 0), 0);
@@ -948,6 +1130,14 @@ function bindPanel() {
     setStart(null);
   });
   $('about-open').addEventListener('click', openAbout);
+  $('opt-export').addEventListener('click', exportProgress);
+  $('opt-import').addEventListener('click', () => $('import-file').click());
+  $('import-file').addEventListener('change', (event) => {
+    const file = event.target.files[0];
+    event.target.value = ''; // so choosing the same file again fires this again
+    if (file) importFile(file);
+  });
+  $('opt-share').addEventListener('click', shareProgress);
   $('start-set').addEventListener('click', () => setPicking(!picking));
   $('pick-cancel').addEventListener('click', () => setPicking(false));
   $('start-clear').addEventListener('click', () => setStart(null));
@@ -1115,7 +1305,7 @@ async function main() {
     // both names of the category, so a search works whatever language the page is in
     return norm([s.name, s.type, CATEGORY_NAMES[s.kind] || '', cat.english, s.area, s.id].join(' '));
   });
-  restore(indexById);
+  restore();
   await loadOwnPhotos();
 
   createMap();
@@ -1128,6 +1318,8 @@ async function main() {
   drawn = true;
 
   scheduleSolve(true); // only does something if a start was saved
+  readAddress();
+  window.addEventListener('hashchange', readAddress);
 
   // Optional accounts and community photos; the map does not wait for them.
   map.on('popupclose', () => {

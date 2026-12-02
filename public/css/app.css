@@ -807,6 +807,19 @@ button.link {
   color: var(--teal);
 }
 
+.dialog textarea {
+  width: 100%;
+  min-height: 96px;
+  font: 12px ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px;
+  overflow-wrap: anywhere;
+  resize: vertical;
+}
+
 .dialog > .buttons {
   margin-top: 16px;
 }

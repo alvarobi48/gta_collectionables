@@ -5,7 +5,9 @@ Writes to public/generated/ (or $OUT_DIR):
   stops.json  the collectibles on the route (order = row/column order of dist.bin) + categories + build info
               (build.id ties the three files together; graph.json repeats it)
   graph.json  the routable network: road junction graph plus off-road / water links
-  dist.bin    float32 little-endian S x S matrix of travel time in seconds between every pair of stops
+  dist.bin    travel time between every pair of stops: the half of the S x S matrix above the diagonal,
+              row by row, as unsigned 16-bit little-endian integers in tenths of a second
+              (read by public/js/matrix.js)
 
 Run with `python3 -I tools/build_graph.py` (the input JSON is third-party data; -I keeps the
 interpreter from importing anything from the working directory).
@@ -56,6 +58,7 @@ if os.environ.get("SPEEDS"):
     SPEED_KMH = [float(v) for v in os.environ["SPEEDS"].split(",")]
     assert len(SPEED_KMH) == len(KIND_NAMES)
 METRES_PER_UNIT = 32.0  # 1 map unit = 32 game units, taken as metres
+DIST_UNIT_SECONDS = 0.1  # resolution of the times stored in dist.bin (16 bits: up to 6553.5 s)
 SEC_PER_UNIT = [METRES_PER_UNIT / (v / 3.6) for v in SPEED_KMH]  # seconds to travel one map unit
 
 # ---- parameters (map units; the map is 1024 units square) ----
@@ -395,6 +398,17 @@ def main():
     source = json.loads((UPSTREAM / "SOURCE.json").read_text(encoding="utf-8"))
     used = {l["kind"] for l in stops}
     district = district_names(stop_xy)
+    # dist.bin. The times are symmetric, so half the matrix is enough, and tenths of a second in 16 bits
+    # cover up to 1 h 49 min between two stops. Both are checked: a build that breaks either must fail
+    # here rather than publish wrong times.
+    if not np.isfinite(M).all():
+        raise SystemExit("some stops cannot reach each other: the network is not connected")
+    if float(np.abs(M - M.T).max()) > 1e-3:
+        raise SystemExit("the travel-time matrix is not symmetric: dist.bin stores only half of it")
+    packed = np.rint(M[np.triu_indices(S, 1)] / DIST_UNIT_SECONDS)
+    if packed.size and float(packed.max()) > 65535:
+        raise SystemExit(f"a travel time of {float(M.max()):.0f} s does not fit in dist.bin; raise DIST_UNIT_SECONDS")
+    report["longest_time_between_two_stops_s"] = round(float(M.max()), 1)
     model = {"kinds": KIND_NAMES, "speed_kmh": SPEED_KMH, "metres_per_unit": METRES_PER_UNIT}
     # The three output files only make sense together. The page reads this id from stops.json and asks
     # for the other two with ?v=<id>, so a cached file from an older build can never be mixed in.
@@ -425,14 +439,18 @@ def main():
     graph_json = {
         "build_id": build_id,
         **model,
+        "dist": {"encoding": "u16-upper", "unit_seconds": DIST_UNIT_SECONDS},
         "stop_base": stop_base,
         "nodes": [round(float(v), 3) for v in XY[kept].ravel()],
         # [node a, node b, kind, length (map units), seconds, interior geometry, water share (links only)]
         "edges": edges_json,
     }
+    graph_bytes = json.dumps(graph_json, separators=(",", ":")).encode("utf-8")
+    # sizes of the two files the page downloads when a start is set, so it can show progress
+    stops_json["build"]["bytes"] = {"graph": len(graph_bytes), "dist": int(packed.size) * 2}
     (OUT / "stops.json").write_text(json.dumps(stops_json, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    (OUT / "graph.json").write_text(json.dumps(graph_json, separators=(",", ":")), encoding="utf-8")
-    M.astype("<f4").tofile(OUT / "dist.bin")
+    (OUT / "graph.json").write_bytes(graph_bytes)
+    packed.astype("<u2").tofile(OUT / "dist.bin")
 
     report["stops"] = S
     report["stops_with_screenshot"] = sum(1 for s in stops_json["stops"] if s["screenshot"])

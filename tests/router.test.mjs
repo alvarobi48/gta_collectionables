@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { ENCODING, packedBytes, unpackTimes } from '../public/js/matrix.js';
 import { Graph } from '../public/js/router.js';
 import { createOptimiser, mulberry32, tourCost } from '../public/js/solver.js';
 
@@ -71,14 +72,41 @@ test('attach joins an arbitrary point to the nearest road and nearby stops', () 
   assert.deepEqual(a.length, [4, 0, 0, 0, 1, 0]);
 });
 
+test('dist.bin: half a matrix of 16-bit times unpacks to the full symmetric matrix', () => {
+  // 4 stops: (0,1) (0,2) (0,3) (1,2) (1,3) (2,3), in tenths of a second
+  const packed = new Uint16Array([10, 25, 65535, 7, 0, 300]);
+  assert.equal(packed.byteLength, packedBytes(4));
+  const stride = 5; // as in the worker: one extra row and column for the start
+  const out = new Float32Array(stride * stride).fill(-1);
+  assert.ok(unpackTimes(packed.buffer, 4, 0.1, out, stride));
+  const at = (i, j) => Math.round(out[i * stride + j] * 10) / 10;
+  assert.deepEqual([at(0, 1), at(0, 2), at(0, 3), at(1, 2), at(1, 3), at(2, 3)], [1, 2.5, 6553.5, 0.7, 0, 30]);
+  for (let i = 0; i < 4; i++) {
+    assert.equal(out[i * stride + i], 0);
+    for (let j = 0; j < 4; j++) assert.equal(out[i * stride + j], out[j * stride + i]);
+    assert.equal(out[i * stride + 4], -1, 'the start column is left alone');
+    assert.equal(out[4 * stride + i], -1, 'the start row is left alone');
+  }
+  assert.equal(unpackTimes(new ArrayBuffer(10), 4, 0.1, out, stride), false, 'a buffer of the wrong size is refused');
+});
+
 const generated = new URL('../public/generated/', import.meta.url);
+
+/** dist.bin unpacked the way the worker does it: seconds, row-major, rows `stride` long. */
+function generatedTimes(S, stride) {
+  const { dist } = JSON.parse(readFileSync(new URL('graph.json', generated), 'utf8'));
+  assert.equal(dist.encoding, ENCODING);
+  const file = readFileSync(new URL('dist.bin', generated));
+  const out = new Float32Array(stride * stride);
+  const buffer = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength);
+  assert.ok(unpackTimes(buffer, S, dist.unit_seconds, out, stride), `dist.bin is ${file.byteLength} bytes, expected ${packedBytes(S)}`);
+  return out;
+}
 test('generated data: the graph reproduces the cost matrix', { skip: !existsSync(new URL('graph.json', generated)) }, () => {
   const g = new Graph(JSON.parse(readFileSync(new URL('graph.json', generated), 'utf8')));
   const { stops } = JSON.parse(readFileSync(new URL('stops.json', generated), 'utf8'));
   const S = stops.length;
-  const file = readFileSync(new URL('dist.bin', generated));
-  const dist = new Float32Array(file.buffer, file.byteOffset, file.byteLength / 4);
-  assert.equal(dist.length, S * S);
+  const dist = generatedTimes(S, S);
   const rng = mulberry32(3);
   for (let k = 0; k < 300; k++) {
     const a = Math.floor(rng() * S);
@@ -86,6 +114,7 @@ test('generated data: the graph reproduces the cost matrix', { skip: !existsSync
     const path = g.path(g.stopBase + a, g.stopBase + b);
     assert.ok(path, `no path ${a} -> ${b}`);
     const expected = dist[a * S + b];
+    // the matrix is stored in tenths of a second, so it may be half a tenth off
     assert.ok(Math.abs(path.cost - expected) <= 0.05 + expected * 1e-3, `${a} -> ${b}: A* ${path.cost}, matrix ${expected}`);
   }
 });
@@ -94,11 +123,8 @@ test('generated data: a full route is a valid order whose legs add up', { skip: 
   const g = new Graph(JSON.parse(readFileSync(new URL('graph.json', generated), 'utf8')));
   const { stops } = JSON.parse(readFileSync(new URL('stops.json', generated), 'utf8'));
   const S = stops.length;
-  const file = readFileSync(new URL('dist.bin', generated));
-  const dist = new Float32Array(file.buffer, file.byteOffset, file.byteLength / 4);
   const size = S + 1;
-  const M = new Float32Array(size * size);
-  for (let i = 0; i < S; i++) M.set(dist.subarray(i * S, (i + 1) * S), i * size);
+  const M = generatedTimes(S, size);
   const ids = Array.from({ length: S }, (_, i) => i);
   const opt = createOptimiser(M, size, S, ids);
   opt.descend();
@@ -107,5 +133,6 @@ test('generated data: a full route is a valid order whose legs add up', { skip: 
   let legs = 0;
   for (let k = 1; k < tour.length; k++) legs += g.path(g.stopBase + tour[k - 1], g.stopBase + tour[k]).cost;
   const cost = tourCost(M, size, S, tour);
-  assert.ok(Math.abs(legs - cost) < cost * 1e-3, `legs ${legs} vs matrix ${cost}`);
+  // each leg may be half a tenth of a second off (see above)
+  assert.ok(Math.abs(legs - cost) < cost * 1e-3 + 0.05 * tour.length, `legs ${legs} vs matrix ${cost}`);
 });

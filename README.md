@@ -7,6 +7,10 @@ carretera; al marcar uno como conseguido, la ruta se recalcula. La ruta es una b
 progreso se guarda en el navegador de cada persona, sin cuenta. La web está en español y en inglés (se
 elige en «Opciones»; por defecto, el idioma del navegador).
 
+Para no perder el progreso o llevarlo a otro dispositivo, en «Opciones» hay «Exportar progreso» (un
+archivo que luego se importa) y «Copiar enlace con mi progreso» (un enlace que se abre en el otro
+dispositivo). No hace falta cuenta y nada se envía a ningún servidor.
+
 Proyecto de fans, sin relación con Rockstar Games ni Take-Two.
 
 ## Créditos

@@ -1,17 +1,19 @@
 // Route worker: owns the cost matrix and the graph, solves the route off the main thread.
 //
-// in : { type: 'init', base, buildId, stops }     base URL of public/generated/, the build id from
-//                                                  stops.json and the stops' [{ x, y }]
+// in : { type: 'init', base, buildId, stops, bytes }  base URL of public/generated/, the build id and
+//                                                  file sizes from stops.json, the stops' [{ x, y }]
 //      { type: 'solve', req, active, start, seed, budgetMs }
 //          active: stop indices still to visit
 //          start : null (begin anywhere) | { stop: index } | { x, y } (map units)
 //          seed  : previous visiting order to repair instead of solving from scratch, or null
-// out: { type: 'ready' } | { type: 'error', message }
+// out: { type: 'progress', loaded, total }   bytes of route data downloaded so far
+//      { type: 'ready' } | { type: 'error', message }
 //      { type: 'route', req, final, order, legSeconds, legLength, seconds, lengths, lines, nextLeg }
 //          final=false is the quick local optimum; a better final=true route may follow.
 //          lengths and lines are indexed by edge kind (see router.js); lengths are in map units.
 //      { type: 'settled', req }   the quick route was not improved
 // Costs are travel times in seconds.
+import { ENCODING, packedBytes, unpackTimes } from './matrix.js';
 import { Graph } from './router.js';
 import { createOptimiser } from './solver.js';
 
@@ -30,21 +32,57 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 /** Thrown when the files do not belong to the build the page loaded; the page asks for a reload. */
 const STALE = 'STALE_DATA';
 
-async function init({ base, buildId, stops: points }) {
-  // ?v=<build id>: a file cached from an older build has a different URL, so it is never reused.
-  const version = `?v=${encodeURIComponent(buildId)}`;
-  const [graphJson, buffer] = await Promise.all([
-    fetch(`${base}graph.json${version}`).then((r) => r.json()),
-    fetch(`${base}dist.bin${version}`).then((r) => r.arrayBuffer()),
-  ]);
+/** Downloads a file whole, calling onBytes(n) as each piece arrives (n counts bytes after decompression). */
+async function download(url, onBytes) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`HTTP ${response.status} (${url})`);
+  if (!response.body) {
+    const whole = await response.arrayBuffer();
+    onBytes(whole.byteLength);
+    return whole;
+  }
+  const reader = response.body.getReader();
+  const chunks = [];
+  let length = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    length += value.length;
+    onBytes(value.length);
+  }
+  const whole = new Uint8Array(length);
+  let at = 0;
+  for (const chunk of chunks) {
+    whole.set(chunk, at);
+    at += chunk.length;
+  }
+  return whole.buffer;
+}
+
+async function init({ base, buildId, stops: points, bytes }) {
   stops = points;
   S = stops.length;
   size = S + 1;
-  const dist = new Float32Array(buffer);
-  if (graphJson.build_id !== buildId || dist.length !== S * S) throw new Error(STALE);
-  graph = new Graph(graphJson);
+  // ?v=<build id>: a file cached from an older build has a different URL, so it is never reused.
+  const version = `?v=${encodeURIComponent(buildId)}`;
+  const total = packedBytes(S) + ((bytes && bytes.graph) || 0);
+  let loaded = 0;
+  let told = 0;
+  const onBytes = (n) => {
+    loaded += n;
+    const now = performance.now();
+    if (now - told < 120 && loaded < total) return; // a few messages a second are plenty
+    told = now;
+    postMessage({ type: 'progress', loaded, total });
+  };
+  const [graphBuffer, buffer] = await Promise.all([download(`${base}graph.json${version}`, onBytes), download(`${base}dist.bin${version}`, onBytes)]);
+  const graphJson = JSON.parse(new TextDecoder().decode(graphBuffer));
+  // The three generated files only make sense together, and with a page that reads their format.
+  if (graphJson.build_id !== buildId || !graphJson.dist || graphJson.dist.encoding !== ENCODING) throw new Error(STALE);
   M = new Float32Array(size * size);
-  for (let i = 0; i < S; i++) M.set(dist.subarray(i * S, (i + 1) * S), i * size);
+  if (!unpackTimes(buffer, S, graphJson.dist.unit_seconds, M, size)) throw new Error(STALE);
+  graph = new Graph(graphJson);
 }
 
 function setStart(start) {

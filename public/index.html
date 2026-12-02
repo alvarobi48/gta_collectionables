@@ -148,6 +148,12 @@
                   <button type="button" id="opt-style"></button>
                   <button type="button" class="danger" id="opt-reset" data-i18n="opt.reset">Borrar progreso</button>
                 </div>
+                <div class="buttons">
+                  <button type="button" id="opt-export" data-i18n="opt.export">Exportar progreso</button>
+                  <button type="button" id="opt-import" data-i18n="opt.import">Importar progreso</button>
+                  <button type="button" id="opt-share" data-i18n="opt.share">Copiar enlace con mi progreso</button>
+                  <input type="file" id="import-file" accept="application/json,.json" hidden />
+                </div>
                 <p class="dim help" id="speeds"></p>
                 <p class="dim help" id="photos-info"></p>
                 <p class="dim help" id="opt-help">
@@ -178,6 +184,7 @@
       <div id="fatal" hidden></div>
       <dialog id="account-dialog" class="dialog" aria-label="Cuenta" data-i18n-attrs="aria-label=dialog.account"></dialog>
       <dialog id="about-dialog" class="dialog" aria-label="Acerca de" data-i18n-attrs="aria-label=about.title"></dialog>
+      <dialog id="progress-dialog" class="dialog" aria-label="Cargar progreso" data-i18n-attrs="aria-label=progress.title"></dialog>
       <dialog id="review-dialog" class="dialog wide" aria-label="Fotos pendientes de revisión" data-i18n-attrs="aria-label=dialog.review"></dialog>
     </div>
     <script src="vendor/leaflet/leaflet.js"></script>

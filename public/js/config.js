@@ -44,6 +44,8 @@ export const CONFIG = {
   supabase: { url: '', anonKey: '' },
   // The owner's own captures: <id>.png|jpg|jpeg|webp in public/photos/, listed by tools/serve.py.
   ownPhotos: 'photos/',
+  // Where the code lives and where to report a problem (linked from "Acerca de"). '' hides the link.
+  repository: 'https://github.com/alvarobi48/gta_collectionables',
   // Items without a screenshot get a link that searches the web for one; %s is the query.
   imageSearch: 'https://www.google.com/search?udm=2&q=%s',
   solveBudgetMs: { fresh: 3000, repair: 700 },

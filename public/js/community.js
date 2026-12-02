@@ -18,6 +18,9 @@ const previews = []; // object URLs to release when the review screen closes
 /** The approved community photo of an item, or null. */
 export const communityPhoto = (itemId) => photos.get(itemId) || null;
 
+/** Whether accounts and community photos are switched on (a backend is configured and reachable). */
+export const communityOn = () => on;
+
 /** Redraws the texts of this module that stay on screen (called when the language changes). */
 export function refreshCommunity() {
   if (on) renderAccount();

@@ -4,6 +4,28 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title data-i18n="app.title">Ruta de coleccionables · GTA VI</title>
+    <meta name="description" content="Mapa interactivo de Leonida con coleccionables de GTA VI y una ruta rápida por carretera para recogerlos. Marca los que consigas y la ruta se recalcula. Proyecto de fans." data-i18n-attrs="content=app.description" />
+    <meta name="theme-color" content="#10121a" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="icon" href="icon-32.png" sizes="32x32" type="image/png" />
+    <link rel="apple-touch-icon" href="icon-180.png" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <!-- Link previews in chat apps. They need absolute addresses, which only exist once the site is
+         published: the workflow replaces __SITE_URL__ (.github/workflows/publicar.yml). Everything
+         the page itself loads stays relative. Crawlers do not run scripts, so these are Spanish only. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Ruta de coleccionables · GTA VI" />
+    <meta property="og:title" content="Ruta de coleccionables · GTA VI" />
+    <meta property="og:description" content="Mapa interactivo de Leonida con coleccionables de GTA VI y una ruta rápida por carretera para recogerlos. Marca los que consigas y la ruta se recalcula. Proyecto de fans." />
+    <meta property="og:url" content="__SITE_URL__" />
+    <meta property="og:image" content="__SITE_URL__share.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Ruta de coleccionables: una ruta dibujada entre puntos de colores" />
+    <meta property="og:locale" content="es_ES" />
+    <meta property="og:locale:alternate" content="en_GB" />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
     <link rel="stylesheet" href="css/app.css" />
   </head>
@@ -128,6 +150,7 @@
             </div>
           </section>
           <p class="credit dim" id="credit"></p>
+          <p class="credit"><button type="button" class="link" id="about-open" data-i18n="about.open">Acerca de y privacidad</button></p>
         </footer>
       </aside>
 
@@ -140,6 +163,7 @@
       <div id="toast" role="status" hidden></div>
       <div id="fatal" hidden></div>
       <dialog id="account-dialog" class="dialog" aria-label="Cuenta" data-i18n-attrs="aria-label=dialog.account"></dialog>
+      <dialog id="about-dialog" class="dialog" aria-label="Acerca de" data-i18n-attrs="aria-label=about.title"></dialog>
       <dialog id="review-dialog" class="dialog wide" aria-label="Fotos pendientes de revisión" data-i18n-attrs="aria-label=dialog.review"></dialog>
     </div>
     <script src="vendor/leaflet/leaflet.js"></script>

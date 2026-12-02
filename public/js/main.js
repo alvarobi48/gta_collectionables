@@ -1,6 +1,6 @@
 // Page logic: map, markers, panel, persistence. The route itself is computed in worker.js.
 // All text that comes from the data files is inserted with textContent, never as HTML.
-import { bindCommunityDialogs, communityPhoto, initCommunity, popupExtras, refreshCommunity } from './community.js';
+import { bindCommunityDialogs, communityOn, communityPhoto, initCommunity, popupExtras, refreshCommunity } from './community.js';
 import { CATEGORY_NAMES, CONFIG } from './config.js';
 import { $, el } from './dom.js';
 import { LANGUAGES, language, locale, pickLanguage, setLanguage, t, translatePage } from './i18n.js';
@@ -822,6 +822,7 @@ function bindPanel() {
     refreshAllMarkers();
     setStart(null);
   });
+  $('about-open').addEventListener('click', openAbout);
   $('start-set').addEventListener('click', () => setPicking(!picking));
   $('pick-cancel').addEventListener('click', () => setPicking(false));
   $('start-clear').addEventListener('click', () => setStart(null));
@@ -873,6 +874,37 @@ function renderSpeeds() {
   $('speeds').textContent = t('opt.speeds', { speeds: speeds.join(' · ') });
 }
 
+// ---------- about ----------
+function openAbout() {
+  const dialog = $('about-dialog');
+  const link = (href, text) => el('a', { href, target: '_blank', rel: 'noopener noreferrer', text });
+  const repo = /^https:\/\//.test(source.repository) ? source.repository : 'https://github.com/fbritoferreira/gta6';
+  const date = String(source.commit_date || '').slice(0, 10);
+  dialog.replaceChildren(
+    el('h2', { text: t('about.title') }),
+    el('p', { text: t('about.what') }),
+    el('p', { text: t('about.limits') + (date ? ` ${t('about.dataDate', { date })}` : '') }),
+    el('h3', { text: t('about.creditsTitle') }),
+    el(
+      'p',
+      {},
+      t('about.creditsBefore'),
+      link(repo, 'Open GTA 6 Map'),
+      ' (fbritoferreira), ',
+      link('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0'),
+      t('about.creditsAfter'),
+      link('https://leafletjs.com', 'Leaflet'),
+      '.',
+    ),
+    el('h3', { text: t('about.privacyTitle') }),
+    el('p', { text: t('about.privacy') + (communityOn() ? ` ${t('about.privacyAccounts')}` : '') }),
+    el('p', { class: 'dim small', text: t('about.fan') }),
+    ...(CONFIG.repository ? [el('p', { class: 'small' }, link(CONFIG.repository, t('about.source')))] : []),
+    el('div', { class: 'buttons' }, el('button', { type: 'button', text: t('close'), onclick: () => dialog.close() })),
+  );
+  if (!dialog.open) dialog.showModal();
+}
+
 // ---------- language ----------
 // Like the folded sections, the language is a viewing preference with its own storage entry.
 const LANGUAGE_KEY = `${CONFIG.storageKey}-lang`;
@@ -898,6 +930,7 @@ function applyLanguage(code, remember = false) {
   renderAll();
   refreshCommunity();
   $('toast').hidden = true;
+  if ($('about-dialog').open) openAbout();
   if (popupItem && indexById.has(popupItem)) openPopup(indexById.get(popupItem));
   else map.closePopup();
 }

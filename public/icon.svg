@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Same drawing as tools/make_icons.py (which makes the PNG sizes): keep the two in step. -->
+  <rect width="512" height="512" rx="112" fill="#10121a"/>
+  <polyline points="136,372 220,250 300,310 376,150" fill="none" stroke="#ff2e88" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="220" cy="250" r="22" fill="#ffd166" stroke="#10121a" stroke-width="8"/>
+  <circle cx="300" cy="310" r="22" fill="#b08cff" stroke="#10121a" stroke-width="8"/>
+  <circle cx="136" cy="372" r="34.5" fill="#24d6c7" stroke="#fff" stroke-width="11"/>
+  <circle cx="376" cy="150" r="40" fill="#ff2e88" stroke="#fff" stroke-width="12"/>
+</svg>

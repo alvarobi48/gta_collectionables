@@ -4,8 +4,8 @@
 `python3 tools/serve.py --write-photo-index` instead writes public/photos/index.json and exits; the
 deploy workflow runs it because a static host has no server to produce that listing.
 
-A plain static server with three additions the page needs: the .webp content type (missing from
-Python 3.10's table), cache headers (tiles are cached, everything else is revalidated so a
+A plain static server with three additions the page needs: content types missing from Python's
+table (.webp, .webmanifest), cache headers (tiles are cached, everything else is revalidated so a
 data rebuild or a code edit shows up on reload), and /photos/index.json, a listing of the
 owner's own captures in public/photos/ so new ones show up on reload without a rebuild. The page cannot be opened from file:// because
 browsers block fetch and module scripts there.
@@ -29,6 +29,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         ".js": "text/javascript",
         ".json": "application/json",
         ".bin": "application/octet-stream",
+        ".webmanifest": "application/manifest+json",
     }
 
     def do_GET(self):

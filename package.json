@@ -1,0 +1,15 @@
+{
+  "name": "gta-vi-ruta-coleccionables",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "python3 tools/serve.py",
+    "fetch:data": "tools/fetch_upstream.sh",
+    "build:data": "python3 -I tools/build_graph.py",
+    "test": "node --test",
+    "fake-backend": "node tests/fake_supabase.mjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.1"
+  }
+}

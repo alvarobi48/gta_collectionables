@@ -1,0 +1,72 @@
+// Everything a different data source or base map would change lives here.
+
+export const CONFIG = {
+  generated: 'generated/', // output of tools/build_graph.py
+  mapSize: 1024, // the map is a square of this many map units; Leaflet CRS.Simple with lat = -y
+  minZoom: -2,
+  maxZoom: 7,
+  // Shown as "≈ km": 1 map unit = 32 game units, taken as metres (same assumption as the build script).
+  kmPerMapUnit: 0.032,
+  // Base maps. Each is a stack of tile layers ({z}/{z},{y},{x} naming from Open GTA 6 Map).
+  // To use another map image, add an entry here; it must share the 1024-unit coordinate system.
+  baseMaps: {
+    day: {
+      label: 'Día',
+      water: '#045990',
+      layers: [
+        { url: 'upstream/tiles-low/day/{z}/{z},{y},{x}.webp', minZoom: -2, maxZoom: -1 },
+        { url: 'upstream/tiles/day/{z}/{z},{y},{x}.webp', minZoom: 0, maxZoom: 7, maxNativeZoom: 5 },
+      ],
+    },
+    night: {
+      label: 'Noche',
+      water: '#020b1b',
+      layers: [
+        { url: 'upstream/tiles-low/night/{z}/{z},{y},{x}.webp', minZoom: -2, maxZoom: -1 },
+        { url: 'upstream/tiles/night/{z}/{z},{y},{x}.webp', minZoom: 0, maxZoom: 7, maxNativeZoom: 5 },
+      ],
+    },
+  },
+  // Edge kinds in graph.json: 0 highway, 1 main, 2 street, 3 minor, 4 off-road, 5 water.
+  kindNames: ['autopista', 'avenida', 'calle', 'camino', 'campo a través', 'barco'],
+  // How the kinds are grouped for drawing the route and for the distance breakdown.
+  routeGroups: [
+    { label: 'autopista', kinds: [0], style: { color: '#ff2e88', weight: 5.5 } },
+    { label: 'otras carreteras', kinds: [1, 2, 3], style: { color: '#ff2e88', weight: 3 } },
+    { label: 'campo a través', kinds: [4], style: { color: '#ffb020', weight: 3, dashArray: '2 7' } },
+    { label: 'agua', kinds: [5], style: { color: '#7df9ff', weight: 3, dashArray: '2 7' } },
+  ],
+  // Where each stop's screenshot lives (path from stops.json is relative to this).
+  screenshots: 'upstream/',
+  // Optional accounts and photo submissions (see README: "Cuentas y fotos"). Leave both empty to keep
+  // them off. These two values are public by design: what a visitor may do is decided by the rules
+  // in supabase/schema.sql, not by keeping them secret.
+  supabase: { url: '', anonKey: '' },
+  // The owner's own captures: <id>.png|jpg|jpeg|webp in public/photos/, listed by tools/serve.py.
+  ownPhotos: 'photos/',
+  // Items without a screenshot get a link that searches the web for one; %s is the query.
+  imageSearch: 'https://www.google.com/search?udm=2&q=%s',
+  solveBudgetMs: { fresh: 3000, repair: 700 },
+  listPage: 150,
+  upcomingBadges: 12,
+  storageKey: 'gta6-ruta-v1',
+};
+
+// Spanish names for the upstream category keys (falls back to the upstream English name).
+export const CATEGORY_NAMES = {
+  card: 'Cartas coleccionables',
+  vehicle: 'Vehículos destacados',
+  package: 'Paquetes ocultos',
+  magazine: 'Revistas, libros y cómics',
+  meteorite: 'Meteoritos',
+  waink: 'Escaneos WAiNK',
+  streetart: 'Arte urbano de Ahol',
+  flamingo: 'Flamencos de cocaína',
+  treasure: 'Tesoros',
+  underwater: 'Descubrimientos submarinos',
+  bookswap: 'Intercambios de libros',
+  playlist: 'Playlists únicas',
+  bottle: 'Mensajes en botella',
+  mural: 'Murales 1010',
+  kenton: 'Sets de Kenton',
+};

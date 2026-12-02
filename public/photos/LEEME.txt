@@ -1,0 +1,13 @@
+Tus capturas del juego
+======================
+
+Guarda aquí una imagen por coleccionable y la web la mostrará al hacer clic en ese punto.
+
+- El nombre del archivo es el identificador del coleccionable, por ejemplo:
+      hidden-package-004.png
+  En la ficha de cada punto hay un botón "Copiar nombre" que te da el nombre exacto.
+- Formatos: .png, .jpg, .jpeg o .webp.
+- Recarga la página después de añadir capturas.
+- Tu captura tiene prioridad sobre la foto que venga con los datos del mapa.
+
+Esta carpeta es tuya: "npm run fetch:data" no la toca.

@@ -1,0 +1,12 @@
+# Downloaded and generated at build time (see tools/fetch_upstream.sh and tools/build_graph.py)
+public/upstream/
+public/generated/
+public/photos/index.json
+
+node_modules/
+__pycache__/
+.DS_Store
+
+# Working notes for Claude Code: they record the owner's requests, so they stay out of the public
+# repository unless the owner decides otherwise (delete this line to publish them).
+CLAUDE.md

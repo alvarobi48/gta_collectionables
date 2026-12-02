@@ -1,0 +1,23 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "mapa",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "tools/serve.py",
+        "8000"
+      ],
+      "port": 8000
+    },
+    {
+      "name": "falso-supabase",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tests/fake_supabase.mjs",
+        "8020"
+      ],
+      "port": 8020
+    }
+  ]
+}

@@ -1,0 +1,866 @@
+// Page logic: map, markers, panel, persistence. The route itself is computed in worker.js.
+// All text that comes from the data files is inserted with textContent, never as HTML.
+import { bindCommunityDialogs, communityPhoto, initCommunity, popupExtras } from './community.js';
+import { CATEGORY_NAMES, CONFIG } from './config.js';
+import { $, el } from './dom.js';
+
+const L = window.L;
+const number = new Intl.NumberFormat('es-ES');
+// Hints about the project folder only make sense to the owner running the page on their own machine.
+const LOCAL = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+const norm = (text) => text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+function km(units) {
+  const value = units * CONFIG.kmPerMapUnit;
+  return number.format(value >= 100 ? Math.round(value) : Math.round(value * 10) / 10);
+}
+
+function duration(seconds) {
+  const minutes = Math.round(seconds / 60);
+  if (minutes >= 60) return minutes % 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${minutes / 60} h`;
+  if (seconds >= 60) return `${minutes} min`;
+  return `${Math.max(1, Math.round(seconds))} s`;
+}
+
+// ---------- state ----------
+let stops = [];
+let S = 0;
+let categories = []; // { key, label, colour, total }
+const catByKey = new Map();
+let found; // Uint8Array(S)
+const kindOff = new Set(); // category keys left out of the route
+let start = null; // null (points only, no route) | { stop: id } | { x, y }
+let picking = false; // waiting for a click on the map to set the start
+let follow = true;
+let hideFound = false;
+let baseMap = 'day';
+let show = 'pending';
+let query = '';
+let listLimit = CONFIG.listPage;
+
+let order = []; // stop indices in visiting order
+let rank; // Int32Array(S): position in `order`, or -1
+let legLength = [];
+let legSeconds = [];
+let lengths = []; // map units per edge kind
+let totalSeconds = 0;
+let solving = false;
+let req = 0;
+let haystack = [];
+let popupItem = null; // id of the collectible whose popup is open
+const ownPhotos = new Map(); // stop id -> file name in public/photos/ (the owner's own captures)
+
+let map;
+let worker;
+let markers = [];
+let onMap; // Uint8Array(S)
+let stopRenderer;
+let routeLayers = [];
+let nextLayer;
+let badgeLayer;
+let startMarker = null;
+let tileLayers = [];
+let solveTimer = 0;
+let solveFresh = false;
+let workerReady = false; // the worker cannot solve until it has loaded the matrix and graph
+let toastTimer = 0;
+
+// ---------- persistence ----------
+function save() {
+  try {
+    localStorage.setItem(
+      CONFIG.storageKey,
+      JSON.stringify({
+        found: stops.filter((_, i) => found[i]).map((s) => s.id),
+        off: [...kindOff],
+        start,
+        follow,
+        hideFound,
+        baseMap,
+      }),
+    );
+  } catch {
+    // storage unavailable (private window): progress lasts until the tab closes
+  }
+}
+
+function restore(byId) {
+  let data = null;
+  try {
+    data = JSON.parse(localStorage.getItem(CONFIG.storageKey) || 'null');
+  } catch {
+    data = null;
+  }
+  if (!data || typeof data !== 'object') return;
+  for (const id of Array.isArray(data.found) ? data.found : []) {
+    if (byId.has(id)) found[byId.get(id)] = 1;
+  }
+  for (const key of Array.isArray(data.off) ? data.off : []) {
+    if (catByKey.has(key)) kindOff.add(key);
+  }
+  const s = data.start;
+  if (s && typeof s === 'object') {
+    if (typeof s.stop === 'string' && byId.has(s.stop)) start = { stop: s.stop };
+    else if (Number.isFinite(s.x) && Number.isFinite(s.y)) start = { x: s.x, y: s.y };
+  }
+  if (typeof data.follow === 'boolean') follow = data.follow;
+  if (typeof data.hideFound === 'boolean') hideFound = data.hideFound;
+  if (data.baseMap in CONFIG.baseMaps) baseMap = data.baseMap;
+}
+
+// ---------- route requests ----------
+let indexById = new Map();
+
+function workerStart() {
+  if (!start) return null;
+  if (start.stop !== undefined) return { stop: indexById.get(start.stop) };
+  return { x: start.x, y: start.y };
+}
+
+/**
+ * Recomputes the route soon. fresh = solve from scratch instead of repairing the current order.
+ * Does nothing until a start is set (the map then shows points only) and the worker is ready;
+ * setting the start and the worker's 'ready' message both call this again.
+ */
+function scheduleSolve(fresh = false) {
+  solveFresh = solveFresh || fresh;
+  if (!start) return;
+  startWorker(); // the ~20 MB of route data are only downloaded once a start is set
+  if (!workerReady) {
+    renderStats();
+    return;
+  }
+  clearTimeout(solveTimer);
+  solveTimer = setTimeout(() => {
+    const active = [];
+    for (let i = 0; i < S; i++) if (!found[i] && !kindOff.has(stops[i].kind)) active.push(i);
+    const useSeed = !solveFresh && order.length > 0;
+    req++;
+    solving = true;
+    worker.postMessage({
+      type: 'solve',
+      req,
+      active,
+      start: workerStart(),
+      seed: useSeed ? order : null,
+      budgetMs: useSeed ? CONFIG.solveBudgetMs.repair : CONFIG.solveBudgetMs.fresh,
+    });
+    solveFresh = false;
+    renderStats();
+  }, 30);
+}
+
+let buildId = '';
+
+function startWorker() {
+  if (worker) return;
+  worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
+  worker.onmessage = onWorkerMessage;
+  worker.onerror = (event) => fatal(`No se pudo iniciar el cálculo de rutas.\n${event.message || ''}`);
+  worker.postMessage({
+    type: 'init',
+    base: new URL(CONFIG.generated, document.baseURI).href,
+    buildId,
+    stops: stops.map(({ x, y }) => ({ x, y })),
+  });
+}
+
+function onWorkerMessage(event) {
+  const msg = event.data;
+  if (msg.type === 'ready') {
+    workerReady = true;
+    scheduleSolve(true);
+  } else if (msg.type === 'error') {
+    fatal(
+      msg.message === 'STALE_DATA'
+        ? 'Los datos del mapa se han actualizado mientras tenías la página abierta.\nRecárgala para seguir (tu progreso se conserva).'
+        : `No se pudo calcular la ruta.\n${msg.message}`,
+    );
+  } else if (msg.req === req) {
+    if (msg.type === 'route') {
+      order = msg.order;
+      legLength = msg.legLength;
+      legSeconds = msg.legSeconds;
+      lengths = msg.lengths;
+      totalSeconds = msg.seconds;
+      solving = !msg.final;
+      updateRanks();
+      drawRoute(msg.lines, msg.nextLeg);
+      renderAll();
+    } else if (msg.type === 'settled') {
+      solving = false;
+      renderStats();
+    }
+  }
+}
+
+function updateRanks() {
+  rank.fill(-1);
+  for (let k = 0; k < order.length; k++) rank[order[k]] = k;
+}
+
+// ---------- actions ----------
+function setFound(i, value) {
+  if (!!found[i] === value) return;
+  const before = { start };
+  found[i] = value ? 1 : 0;
+  if (value) {
+    order = order.filter((x) => x !== i);
+    if (follow && start) start = { stop: stops[i].id }; // only once a route exists
+    updateRanks();
+  }
+  save();
+  refreshMarker(i);
+  renderAll();
+  scheduleSolve();
+  map.closePopup();
+  toast(value ? `Conseguido: ${stops[i].name}` : `Pendiente otra vez: ${stops[i].name}`, () => {
+    start = before.start;
+    setFoundSilently(i, !value);
+  });
+}
+
+function setFoundSilently(i, value) {
+  found[i] = value ? 1 : 0;
+  if (value) order = order.filter((x) => x !== i);
+  updateRanks();
+  save();
+  refreshMarker(i);
+  renderAll();
+  scheduleSolve();
+}
+
+function setStart(value) {
+  start = value;
+  setPicking(false);
+  save();
+  map.closePopup();
+  if (!start) clearRoute();
+  renderAll();
+  scheduleSolve(true);
+}
+
+/** Back to points only. Nothing from the worker will clear the drawn route, so do it here. */
+function clearRoute() {
+  req++; // ignore any answer still on its way
+  solving = false;
+  order = [];
+  legLength = [];
+  legSeconds = [];
+  lengths = [];
+  totalSeconds = 0;
+  updateRanks();
+  drawRoute([], null);
+}
+
+function setPicking(on) {
+  picking = on;
+  $('map').classList.toggle('picking', on);
+  $('pick-banner').hidden = !on;
+  if (on) map.closePopup();
+}
+
+/** Map units of a Leaflet mouse event, or null outside the map square. */
+function pointFromEvent(event) {
+  const x = Math.round(event.latlng.lng * 10) / 10;
+  const y = Math.round(-event.latlng.lat * 10) / 10;
+  return x < 0 || y < 0 || x > CONFIG.mapSize || y > CONFIG.mapSize ? null : { x, y };
+}
+
+function toggleCategory(key) {
+  if (kindOff.has(key)) kindOff.delete(key);
+  else kindOff.add(key);
+  order = order.filter((i) => !kindOff.has(stops[i].kind));
+  updateRanks();
+  save();
+  refreshAllMarkers();
+  renderAll();
+  scheduleSolve(true);
+}
+
+function focusStop(i) {
+  const s = stops[i];
+  // Centre a little above the point so its popup (photo included) fits on screen.
+  const zoom = Math.max(map.getZoom(), 4);
+  const centre = map.unproject(map.project([-s.y, s.x], zoom).subtract([0, 150]), zoom);
+  map.flyTo(centre, zoom, { duration: 0.6 });
+  openPopup(i);
+}
+
+// ---------- map ----------
+function markerRadius() {
+  return Math.max(2.2, Math.min(9, 3 + map.getZoom() * 1.1));
+}
+
+function markerStyle(i) {
+  const r = markerRadius();
+  const colour = catByKey.get(stops[i].kind).colour;
+  if (found[i]) return { radius: r * 0.7, color: '#0b0d14', weight: 0.5, opacity: 0.5, fillColor: '#c3c8d4', fillOpacity: 0.4 };
+  return { radius: r, color: '#0b0d14', weight: 1.2, opacity: 0.9, fillColor: colour, fillOpacity: 1 };
+}
+
+function refreshMarker(i) {
+  const visible = !(hideFound && found[i]) && !kindOff.has(stops[i].kind);
+  if (visible !== !!onMap[i]) {
+    if (visible) markers[i].addTo(map);
+    else markers[i].remove();
+    onMap[i] = visible ? 1 : 0;
+  }
+  if (visible) markers[i].setStyle(markerStyle(i));
+}
+
+function refreshAllMarkers() {
+  for (let i = 0; i < S; i++) refreshMarker(i);
+}
+
+function setBaseMap(name) {
+  baseMap = name;
+  for (const layer of tileLayers) layer.remove();
+  const spec = CONFIG.baseMaps[name];
+  const bounds = [
+    [-CONFIG.mapSize, 0],
+    [0, CONFIG.mapSize],
+  ];
+  tileLayers = spec.layers.map(({ url, ...options }) =>
+    L.tileLayer(url, { tileSize: 256, noWrap: true, bounds, keepBuffer: 3, ...options }).addTo(map),
+  );
+  $('map').style.background = spec.water;
+  const other = Object.keys(CONFIG.baseMaps).find((key) => key !== name) || name;
+  $('opt-style').textContent = `Mapa: ${spec.label} (cambiar a ${CONFIG.baseMaps[other].label})`;
+}
+
+function createMap() {
+  const size = CONFIG.mapSize;
+  map = L.map('map', {
+    crs: L.CRS.Simple,
+    minZoom: CONFIG.minZoom,
+    maxZoom: CONFIG.maxZoom,
+    wheelPxPerZoomLevel: 90,
+    maxBounds: [
+      [-size * 1.2, -size * 0.2],
+      [size * 0.2, size * 1.2],
+    ],
+    maxBoundsViscosity: 0.7,
+  });
+  map.attributionControl.setPrefix(false);
+  for (const [name, z] of [['route', 420], ['stops', 430], ['badges', 440]]) {
+    const pane = map.createPane(name);
+    pane.style.zIndex = z;
+    if (name !== 'stops') pane.style.pointerEvents = 'none';
+  }
+  const routeRenderer = L.canvas({ pane: 'route', padding: 0.4 });
+  stopRenderer = L.canvas({ pane: 'stops', padding: 0.4, tolerance: 4 });
+
+  const casing = L.polyline([], { renderer: routeRenderer, interactive: false, color: '#0b0d14', weight: 6.5, opacity: 0.55 }).addTo(map);
+  nextLayer = L.polyline([], { renderer: routeRenderer, interactive: false, color: '#ffffff', weight: 9, opacity: 0.95 }).addTo(map);
+  routeLayers = CONFIG.routeGroups.map(({ style }) =>
+    L.polyline([], { renderer: routeRenderer, interactive: false, lineCap: 'round', opacity: 0.95, ...style }).addTo(map),
+  );
+  routeLayers.casing = casing;
+  badgeLayer = L.layerGroup().addTo(map);
+
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const s of stops) {
+    minX = Math.min(minX, s.x);
+    maxX = Math.max(maxX, s.x);
+    minY = Math.min(minY, s.y);
+    maxY = Math.max(maxY, s.y);
+  }
+  const everything = [
+    [-maxY, minX],
+    [-minY, maxX],
+  ];
+  map.fitBounds(everything);
+  // Opened in a hidden or not yet laid out tab the map has no size: fit again once it gets one.
+  if (map.getSize().x < 50 || map.getSize().y < 50) map.once('resize', () => map.fitBounds(everything));
+  // Leaflet only re-measures on window resize; the map can also change size when its tab or pane is shown.
+  new ResizeObserver(() => map.invalidateSize()).observe($('map'));
+
+  onMap = new Uint8Array(S);
+  markers = stops.map((s, i) =>
+    L.circleMarker([-s.y, s.x], { renderer: stopRenderer, pane: 'stops', bubblingMouseEvents: false })
+      .on('click', () => (picking ? setStart({ stop: s.id }) : openPopup(i)))
+      .on('contextmenu', () => setFound(i, !found[i])),
+  );
+  refreshAllMarkers();
+  map.on('zoomend', refreshAllMarkers);
+  map.on('zoomend', drawBadges);
+  map.on('click', (event) => {
+    const point = picking && pointFromEvent(event);
+    if (point) setStart(point);
+  });
+  map.on('contextmenu', (event) => {
+    const point = pointFromEvent(event);
+    if (!point) return;
+    const content = el(
+      'div',
+      { class: 'popup' },
+      el('p', { text: 'Punto del mapa' }),
+      el('div', { class: 'buttons' }, el('button', { type: 'button', class: 'primary', text: 'Empezar la ruta aquí', onclick: () => setStart(point) })),
+    );
+    L.popup().setLatLng(event.latlng).setContent(content).openOn(map);
+  });
+  setBaseMap(baseMap);
+}
+
+function openPopup(i) {
+  const s = stops[i];
+  const cat = catByKey.get(s.kind);
+  const where = [cat.label, s.type, s.area].filter((part, k, all) => part && all.indexOf(part) === k).join(' · ');
+  let status;
+  if (found[i]) status = 'Conseguido';
+  else if (!start) status = 'Fija el punto de inicio para ver su posición en la ruta';
+  else if (rank[i] >= 0) status = `Parada ${number.format(rank[i] + 1)} de ${number.format(order.length)} en la ruta`;
+  else status = kindOff.has(s.kind) ? 'Su categoría está fuera de la ruta' : 'Calculando su posición en la ruta…';
+  const content = el(
+    'div',
+    { class: 'popup' },
+    el('h2', { text: s.name }),
+    el('p', { class: 'kind' }, el('span', { class: 'dot', style: { background: cat.colour } }), el('span', { text: where })),
+  );
+  // photo, in order of preference: approved community photo, the owner's file in public/photos, upstream's
+  const community = communityPhoto(s.id);
+  const own = ownPhotos.get(s.id);
+  const src = community ? community.url : own ? CONFIG.ownPhotos + encodeURIComponent(own) : s.screenshot ? CONFIG.screenshots + s.screenshot : '';
+  if (src) {
+    const image = el('img', { src, alt: `Captura del lugar: ${s.name}` });
+    content.append(el('a', { class: 'shot', href: src, target: '_blank', rel: 'noopener', title: 'Abrir la captura a tamaño completo' }, image));
+  }
+  if (s.description) content.append(el('p', { text: s.description }));
+  if (!src) {
+    const terms = `GTA 6 ${s.name} ${cat.english} location`;
+    const href = CONFIG.imageSearch.replace('%s', encodeURIComponent(terms));
+    content.append(el('p', {}, el('a', { class: 'find', href, target: '_blank', rel: 'noopener noreferrer', text: 'Sin captura todavía · buscar fotos de este sitio ↗' })));
+  }
+  if (!own && LOCAL) {
+    const file = `${s.id}.png`;
+    content.append(
+      el(
+        'p',
+        { class: 'own dim' },
+        'Tu captura: guárdala en public/photos como ',
+        el('code', { text: file }),
+        ' ',
+        el('button', { type: 'button', class: 'link', text: 'Copiar nombre', onclick: () => copyText(file) }),
+      ),
+    );
+  }
+  content.append(...popupExtras(s.id));
+  content.append(
+    el('p', { class: 'dim', text: status }),
+    el(
+      'div',
+      { class: 'buttons' },
+      el('button', {
+        type: 'button',
+        class: found[i] ? '' : 'primary',
+        text: found[i] ? 'Desmarcar' : '✓ Conseguido',
+        onclick: () => setFound(i, !found[i]),
+      }),
+      el('button', { type: 'button', text: 'Empezar la ruta aquí', onclick: () => setStart({ stop: s.id }) }),
+    ),
+  );
+  L.popup({ offset: [0, -4], maxWidth: 340, minWidth: 300 }).setLatLng([-s.y, s.x]).setContent(content).openOn(map);
+  popupItem = s.id;
+}
+
+const toLatLngs = (line) => {
+  const out = new Array(line.length / 2);
+  for (let k = 0; k < out.length; k++) out[k] = [-line[2 * k + 1], line[2 * k]];
+  return out;
+};
+
+function drawRoute(lines, nextLeg) {
+  const all = [];
+  CONFIG.routeGroups.forEach((group, g) => {
+    const latlngs = [];
+    for (const kind of group.kinds) for (const line of lines[kind] || []) latlngs.push(toLatLngs(line));
+    routeLayers[g].setLatLngs(latlngs);
+    for (const line of latlngs) all.push(line);
+  });
+  routeLayers.casing.setLatLngs(all);
+  nextLayer.setLatLngs(nextLeg ? nextLeg.map((part) => toLatLngs(part.line)) : []);
+  drawBadges();
+  renderStart();
+}
+
+function drawBadges() {
+  badgeLayer.clearLayers();
+  const count = Math.min(order.length, CONFIG.upcomingBadges);
+  for (let k = count - 1; k >= 0; k--) {
+    const s = stops[order[k]];
+    const big = k === 0;
+    const size = big ? 24 : 20;
+    L.marker([-s.y, s.x], {
+      pane: 'badges',
+      interactive: false,
+      keyboard: false,
+      icon: L.divIcon({ className: big ? 'badge first' : 'badge', html: String(k + 1), iconSize: [size, size], iconAnchor: [-5, size + 5] }),
+    }).addTo(badgeLayer);
+  }
+}
+
+function renderStart() {
+  if (startMarker) {
+    startMarker.remove();
+    startMarker = null;
+  }
+  let text = 'Sin punto de inicio: el mapa muestra solo los puntos. Pulsa el botón y haz clic en el mapa.';
+  let at = null;
+  if (start && start.stop !== undefined) {
+    const s = stops[indexById.get(start.stop)];
+    text = `Inicio: ${s.name}.`;
+    at = [-s.y, s.x];
+  } else if (start) {
+    text = 'Inicio: punto fijado en el mapa.';
+    at = [-start.y, start.x];
+  }
+  if (at) {
+    startMarker = L.marker(at, {
+      pane: 'badges',
+      interactive: false,
+      keyboard: false,
+      icon: L.divIcon({ className: 'start-pin', iconSize: [18, 18], iconAnchor: [9, 9] }),
+    }).addTo(map);
+  }
+  $('start-text').textContent = text;
+  $('start-clear').hidden = !start;
+  $('start-set').textContent = start ? 'Cambiar punto de inicio' : 'Fijar punto de inicio';
+  $('start-set').classList.toggle('primary', !start);
+  $('legend').hidden = !start;
+}
+
+// ---------- panel ----------
+function renderStats() {
+  let nFound = 0;
+  for (let i = 0; i < S; i++) nFound += found[i];
+  $('stat-found').textContent = `${number.format(nFound)} / ${number.format(S)} conseguidos`;
+  let wanted = 0; // pending stops in the selected categories
+  for (let i = 0; i < S; i++) if (!found[i] && !kindOff.has(stops[i].kind)) wanted++;
+  $('stat-rest').textContent = start ? `· ${number.format(order.length)} en la ruta` : `· ${number.format(wanted)} por buscar`;
+  $('progress-bar').style.width = `${S ? (100 * nFound) / S : 0}%`;
+  const bar = $('progress-bar').parentElement;
+  bar.setAttribute('aria-valuemax', S);
+  bar.setAttribute('aria-valuenow', nFound);
+  const total = lengths.reduce((a, b) => a + b, 0);
+  let text;
+  if (!start) text = 'Elige qué buscar y fija el punto de inicio para calcular la ruta.';
+  else if (!order.length) text = !wanted ? 'No queda nada en la ruta.' : workerReady ? 'Calculando la ruta…' : 'Descargando los datos de ruta (unos 20 MB)…';
+  else {
+    const parts = CONFIG.routeGroups.map((group) => {
+      const units = group.kinds.reduce((sum, kind) => sum + (lengths[kind] || 0), 0);
+      return units > 0 ? `${group.label} ${km(units)}` : null;
+    });
+    text = `Ruta restante ≈ ${duration(totalSeconds)} · ${km(total)} km (${parts.filter(Boolean).join(' · ')})${solving ? ' · optimizando…' : ''}`;
+  }
+  $('stat-distance').textContent = text;
+}
+
+function renderNext() {
+  const box = $('next');
+  if (!order.length) {
+    box.hidden = true;
+    return;
+  }
+  const i = order[0];
+  const s = stops[i];
+  const cat = catByKey.get(s.kind);
+  box.hidden = false;
+  $('next-dot').style.background = cat.colour;
+  $('next-name').textContent = s.name;
+  const distance = legSeconds[0] > 0 ? ` · a ≈ ${duration(legSeconds[0])} (${km(legLength[0])} km)` : '';
+  $('next-meta').textContent = [cat.label, s.area].filter(Boolean).join(' · ') + distance;
+  $('next-done').onclick = () => setFound(i, true);
+  $('next-show').onclick = () => focusStop(i);
+}
+
+function renderChips() {
+  const box = $('chips');
+  box.replaceChildren();
+  for (const cat of categories) {
+    let done = 0;
+    for (let i = 0; i < S; i++) if (stops[i].kind === cat.key && found[i]) done++;
+    const on = !kindOff.has(cat.key);
+    box.append(
+      el(
+        'button',
+        {
+          type: 'button',
+          class: 'chip',
+          'aria-pressed': String(on),
+          title: on ? 'Quitar de la ruta' : 'Añadir a la ruta',
+          onclick: () => toggleCategory(cat.key),
+        },
+        el('span', { class: 'dot', style: { background: cat.colour } }),
+        el('span', { text: cat.label }),
+        el('span', { class: 'count', text: `${done}/${cat.total}` }),
+      ),
+    );
+  }
+}
+
+function listItems() {
+  const words = norm(query).split(/\s+/).filter(Boolean);
+  const items = [];
+  for (let i = 0; i < S; i++) {
+    if (kindOff.has(stops[i].kind)) continue;
+    if (show === 'pending' && found[i]) continue;
+    if (show === 'found' && !found[i]) continue;
+    if (words.length && !words.every((word) => haystack[i].includes(word))) continue;
+    items.push(i);
+  }
+  // route order first, then pending stops outside the route, then collected ones
+  const weight = (i) => (found[i] ? 2e9 : rank[i] >= 0 ? rank[i] : 1e9);
+  items.sort((a, b) => weight(a) - weight(b) || stops[a].name.localeCompare(stops[b].name, 'es'));
+  return items;
+}
+
+function renderList() {
+  const items = listItems();
+  const list = $('list');
+  const scroll = list.scrollTop;
+  list.replaceChildren();
+  const what = show === 'pending' ? 'pendientes' : show === 'found' ? 'conseguidos' : 'coleccionables';
+  $('list-info').textContent = query.trim()
+    ? `${number.format(items.length)} ${what} para «${query.trim()}»`
+    : `${number.format(items.length)} ${what}${show === 'found' || !order.length ? '' : ', en orden de ruta'}`;
+  for (const i of items.slice(0, listLimit)) {
+    const s = stops[i];
+    const cat = catByKey.get(s.kind);
+    const box = el('input', { type: 'checkbox', 'aria-label': `Conseguido: ${s.name}` });
+    box.checked = !!found[i];
+    box.addEventListener('click', (event) => event.stopPropagation());
+    box.addEventListener('change', () => setFound(i, box.checked));
+    const row = el(
+      'li',
+      { class: `row${found[i] ? ' found' : ''}${kindOff.has(s.kind) ? ' off' : ''}`, tabindex: '0', onclick: () => focusStop(i) },
+      box,
+      el('span', { class: 'dot', style: { background: cat.colour } }),
+      el(
+        'span',
+        { class: 'text' },
+        el('span', { class: 'name', text: s.name }),
+        el('span', { class: 'meta', text: [cat.label, s.area].filter(Boolean).join(' · ') }),
+      ),
+      el('span', { class: 'order', text: !found[i] && rank[i] >= 0 ? `#${rank[i] + 1}` : '' }),
+    );
+    row.addEventListener('keydown', (event) => {
+      if (event.target === row && event.key === 'Enter') focusStop(i);
+    });
+    list.append(row);
+  }
+  if (items.length > listLimit) {
+    list.append(
+      el('li', {}, el('button', {
+        type: 'button',
+        class: 'more',
+        text: `Mostrar ${number.format(Math.min(CONFIG.listPage, items.length - listLimit))} más`,
+        onclick: () => {
+          listLimit += CONFIG.listPage;
+          renderList();
+        },
+      })),
+    );
+  }
+  list.scrollTop = scroll;
+}
+
+function renderAll() {
+  renderStats();
+  renderNext();
+  renderChips();
+  renderList();
+  renderStart();
+  drawBadges();
+}
+
+function toast(text, undo) {
+  const box = $('toast');
+  box.replaceChildren(el('span', { text }));
+  if (undo) {
+    box.append(
+      el('button', {
+        type: 'button',
+        class: 'link',
+        text: 'Deshacer',
+        onclick: () => {
+          box.hidden = true;
+          undo();
+        },
+      }),
+    );
+  }
+  box.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    box.hidden = true;
+  }, 6000);
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(`Copiado: ${text}`);
+  } catch {
+    toast(`Nombre del archivo: ${text}`);
+  }
+}
+
+/** Loads the list of the owner's own captures; without tools/serve.py there is no list and none are shown. */
+async function loadOwnPhotos() {
+  try {
+    const response = await fetch(`${CONFIG.ownPhotos}index.json`);
+    const names = response.ok ? await response.json() : [];
+    for (const name of Array.isArray(names) ? names : []) {
+      const id = String(name).replace(/\.[^.]+$/, '');
+      if (indexById.has(id) && !ownPhotos.has(id)) ownPhotos.set(id, String(name));
+    }
+  } catch {
+    // no listing: nothing to show
+  }
+  if (LOCAL) $('photos-info').textContent = `Tus capturas: ${number.format(ownPhotos.size)} en la carpeta public/photos (recarga la página después de añadir alguna).`;
+}
+
+function fatal(text) {
+  const box = $('fatal');
+  box.textContent = text;
+  box.hidden = false;
+}
+
+function bindPanel() {
+  $('search').addEventListener('input', (event) => {
+    query = event.target.value;
+    listLimit = CONFIG.listPage;
+    $('list').scrollTop = 0;
+    renderList();
+  });
+  for (const tab of document.querySelectorAll('.tabs button')) {
+    tab.addEventListener('click', () => {
+      show = tab.dataset.show;
+      listLimit = CONFIG.listPage;
+      for (const other of document.querySelectorAll('.tabs button')) other.setAttribute('aria-selected', String(other === tab));
+      $('list').scrollTop = 0;
+      renderList();
+    });
+  }
+  $('opt-follow').checked = follow;
+  $('opt-follow').addEventListener('change', (event) => {
+    follow = event.target.checked;
+    save();
+  });
+  $('opt-hide').checked = hideFound;
+  $('opt-hide').addEventListener('change', (event) => {
+    hideFound = event.target.checked;
+    save();
+    refreshAllMarkers();
+  });
+  $('opt-style').addEventListener('click', () => {
+    const names = Object.keys(CONFIG.baseMaps);
+    setBaseMap(names[(names.indexOf(baseMap) + 1) % names.length]);
+    save();
+  });
+  $('opt-reset').addEventListener('click', () => {
+    if (!window.confirm('¿Borrar todo el progreso? Se desmarcarán todos los coleccionables y se quitará el inicio.')) return;
+    found.fill(0);
+    refreshAllMarkers();
+    setStart(null);
+  });
+  $('start-set').addEventListener('click', () => setPicking(!picking));
+  $('pick-cancel').addEventListener('click', () => setPicking(false));
+  $('start-clear').addEventListener('click', () => setStart(null));
+  document.addEventListener('keydown', (event) => {
+    const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
+    if (event.key === '/' && !typing) {
+      event.preventDefault();
+      $('search').focus();
+    } else if (event.key === 'Escape' && picking) {
+      setPicking(false);
+    } else if (event.key === 'Escape' && document.activeElement === $('search')) {
+      $('search').value = '';
+      query = '';
+      renderList();
+    }
+  });
+}
+
+function renderCredit(source) {
+  const repo = /^https:\/\//.test(source.repository) ? source.repository : 'https://github.com/fbritoferreira/gta6';
+  const date = String(source.commit_date || '').slice(0, 10);
+  const link = (href, text) => el('a', { href, target: '_blank', rel: 'noopener noreferrer', text });
+  $('credit').append(
+    'Mapa y datos de ',
+    link(repo, 'Open GTA 6 Map'),
+    ' (fbritoferreira), ',
+    link('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0'),
+    `, modificados aquí para calcular rutas${date ? ` · datos del ${date}` : ''}. Proyecto de fans sin relación con Rockstar Games ni Take-Two.`,
+  );
+  map.attributionControl.addAttribution('Open GTA 6 Map (fbritoferreira), CC BY 4.0, modificado');
+  const legend = $('legend');
+  for (const { label, style } of CONFIG.routeGroups) {
+    const line = el('i', { class: style.dashArray ? 'dashed' : '', style: { borderTopColor: style.color, borderTopWidth: `${Math.round(style.weight)}px` } });
+    legend.append(el('span', {}, line, el('span', { text: label })));
+  }
+}
+
+function renderSpeeds(build) {
+  if (!build || !Array.isArray(build.speed_kmh)) return;
+  const speeds = build.speed_kmh.map((v, k) => `${CONFIG.kindNames[k] || build.kinds[k]} ${number.format(v)} km/h`);
+  $('speeds').textContent = `Velocidades medias supuestas para calcular tiempos: ${speeds.join(' · ')}. Solo la de autopista sale de una medición; el resto son estimaciones.`;
+}
+
+async function main() {
+  let data;
+  try {
+    // no-cache = always check with the server, so a visitor never starts from an outdated list of stops
+    const response = await fetch(`${CONFIG.generated}stops.json`, { cache: 'no-cache' });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    data = await response.json();
+  } catch (error) {
+    fatal(`Faltan los datos de la ruta (${error.message}).\nEjecuta en la carpeta del proyecto:\nnpm run fetch:data\nnpm run build:data`);
+    return;
+  }
+  stops = data.stops;
+  buildId = String((data.build && data.build.id) || '');
+  S = stops.length;
+  found = new Uint8Array(S);
+  rank = new Int32Array(S).fill(-1);
+  indexById = new Map(stops.map((s, i) => [s.id, i]));
+  const totals = new Map();
+  for (const s of stops) totals.set(s.kind, (totals.get(s.kind) || 0) + 1);
+  categories = data.categories
+    .map((c) => ({ key: c.key, label: CATEGORY_NAMES[c.key] || c.name, english: c.name, colour: c.colour, total: totals.get(c.key) || 0 }))
+    .sort((a, b) => b.total - a.total);
+  for (const cat of categories) catByKey.set(cat.key, cat);
+  haystack = stops.map((s) => {
+    const cat = catByKey.get(s.kind);
+    return norm([s.name, s.type, cat.label, cat.english, s.area, s.id].join(' '));
+  });
+  restore(indexById);
+  await loadOwnPhotos();
+
+  createMap();
+  bindPanel();
+  renderCredit(data.source || {});
+  renderSpeeds(data.build);
+  renderAll();
+
+  scheduleSolve(true); // only does something if a start was saved
+
+  // Optional accounts and community photos; the map does not wait for them.
+  map.on('popupclose', () => {
+    popupItem = null;
+  });
+  bindCommunityDialogs();
+  initCommunity({
+    toast,
+    itemName: (id) => (indexById.has(id) ? stops[indexById.get(id)].name : id),
+    showItem: (id) => indexById.has(id) && focusStop(indexById.get(id)),
+    // redraw the open popup if its photo changed
+    onPhotosChanged: (id) => id && id === popupItem && openPopup(indexById.get(id)),
+  });
+}
+
+main();

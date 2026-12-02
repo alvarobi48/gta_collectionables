@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Ruta de coleccionables · GTA VI</title>
+    <link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
+    <link rel="stylesheet" href="css/app.css" />
+  </head>
+  <body>
+    <div id="app">
+      <aside id="panel" aria-label="Coleccionables y ruta">
+        <header class="head">
+          <div class="title">
+            <div class="title-text">
+              <h1>Ruta de coleccionables</h1>
+              <span class="tag">GTA VI · Leonida</span>
+            </div>
+            <button type="button" class="account" id="account-open" hidden>Entrar</button>
+          </div>
+          <div class="progress" role="progressbar" aria-label="Coleccionables conseguidos" aria-valuemin="0">
+            <div class="progress-bar" id="progress-bar"></div>
+          </div>
+          <p class="stats"><strong id="stat-found">–</strong> <span id="stat-rest"></span></p>
+          <p class="stats dim" id="stat-distance">Cargando datos…</p>
+        </header>
+
+        <section class="setup">
+          <details class="cats" open>
+            <summary>1 · Qué quieres buscar</summary>
+            <div class="chips" id="chips"></div>
+          </details>
+          <span class="label step">2 · Desde dónde sales</span>
+          <div class="buttons">
+            <button type="button" class="primary" id="start-set">Fijar punto de inicio</button>
+            <button type="button" id="start-clear" hidden>Quitar</button>
+          </div>
+          <p class="dim start-line" id="start-text"></p>
+        </section>
+
+        <section class="next" id="next" hidden>
+          <span class="label">Siguiente parada</span>
+          <div class="next-row">
+            <span class="dot" id="next-dot"></span>
+            <div class="next-text">
+              <strong id="next-name"></strong>
+              <span class="dim" id="next-meta"></span>
+            </div>
+          </div>
+          <div class="buttons">
+            <button type="button" class="primary" id="next-done">✓ Conseguido</button>
+            <button type="button" id="next-show">Ver en el mapa</button>
+          </div>
+        </section>
+
+        <section class="filters">
+          <div class="search">
+            <input id="search" type="search" placeholder="Buscar por nombre, tipo o zona…  ( / )" autocomplete="off" spellcheck="false" aria-label="Buscar coleccionables" />
+          </div>
+          <div class="tabs" role="tablist" aria-label="Qué mostrar en la lista">
+            <button type="button" role="tab" data-show="pending" aria-selected="true">Pendientes</button>
+            <button type="button" role="tab" data-show="found" aria-selected="false">Conseguidos</button>
+            <button type="button" role="tab" data-show="all" aria-selected="false">Todos</button>
+          </div>
+        </section>
+
+        <p class="list-info dim" id="list-info"></p>
+        <ol class="list" id="list"></ol>
+
+        <footer class="foot">
+          <details>
+            <summary>Opciones</summary>
+            <div class="options">
+              <label><input type="checkbox" id="opt-follow" /> El inicio se mueve al último que marco</label>
+              <label><input type="checkbox" id="opt-hide" /> Ocultar los conseguidos en el mapa</label>
+              <div class="buttons">
+                <button type="button" id="opt-style">Mapa: Día</button>
+                <button type="button" class="danger" id="opt-reset">Borrar progreso</button>
+              </div>
+              <p class="dim help" id="speeds"></p>
+              <p class="dim help" id="photos-info"></p>
+              <p class="dim help">
+                Clic en un punto: ficha y botón de conseguido. Clic derecho en un punto: marcar o desmarcar al
+                instante. Clic derecho en el mapa: empezar la ruta ahí.
+              </p>
+            </div>
+          </details>
+          <p class="credit dim" id="credit"></p>
+        </footer>
+      </aside>
+
+      <main id="map" aria-label="Mapa de Leonida"></main>
+      <div id="pick-banner" role="status" hidden>
+        <span>Haz clic en el mapa o en un coleccionable para fijar el inicio</span>
+        <button type="button" class="link" id="pick-cancel">Cancelar</button>
+      </div>
+      <div id="legend" hidden></div>
+      <div id="toast" role="status" hidden></div>
+      <div id="fatal" hidden></div>
+      <dialog id="account-dialog" class="dialog" aria-label="Cuenta"></dialog>
+      <dialog id="review-dialog" class="dialog wide" aria-label="Fotos pendientes de revisión"></dialog>
+    </div>
+    <script src="vendor/leaflet/leaflet.js"></script>
+    <script type="module" src="js/main.js"></script>
+  </body>
+</html>

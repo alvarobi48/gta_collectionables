@@ -896,8 +896,10 @@ button.danger.link {
 }
 
 /* ---------- phone layout: the map fills the screen and the panel is a bottom sheet ---------- */
-/* The sheet has two positions (main.js: setSheet): down ("peek": only .sheet-bar shows) and up
-   ("open": the whole panel, scrolling inside). --peek-h and --sheet-h are measured by main.js.
+/* The sheet is the whole panel at a fixed height, pushed down so that only .sheet-bar (grip, progress,
+   next stop) shows; raising it slides the rest into view. data-sheet (main.js: setSheet) is "peek",
+   "open" or, while it slides shut, "closing"; during a drag main.js writes the transform itself.
+   --peek-h (height of .sheet-bar) and --sheet-h (what shows of the sheet) are measured by main.js.
    The breakpoint is repeated in main.js (PHONE). */
 .sheet-bar,
 .map-button {
@@ -922,30 +924,46 @@ button.danger.link {
     right: 0;
     bottom: 0;
     z-index: 700;
-    max-height: 72%;
+    height: 72%;
     border-right: 0;
     border-top: 1px solid var(--line);
     border-radius: 16px 16px 0 0;
     box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.4);
+    overflow: hidden;
+    transform: translateY(calc(100% - var(--peek-h, 98px)));
+    transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+    will-change: transform;
   }
 
   #panel[data-sheet='open'] {
-    height: 72%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    transform: none;
   }
 
-  #panel[data-sheet='peek'] {
-    overflow: hidden;
+  #panel.dragging {
+    transition: none;
   }
 
-  #panel[data-sheet='peek'] > :not(.sheet-bar),
-  #panel[data-sheet='open'] .sheet-sum,
-  #panel[data-sheet='open'] .sheet-peek {
-    display: none;
+  /* lowered, the rest of the panel is off screen: keep it out of reach of the keyboard too */
+  #panel[data-sheet='peek'] > :not(.sheet-bar) {
+    visibility: hidden;
   }
 
   .sheet-bar {
+    position: sticky;
+    top: 0;
+    z-index: 2;
     display: block;
     flex: none;
+    background: var(--panel);
+  }
+
+  /* the bar already shows these: the next stop, the count and, before a start is set, its button */
+  .sec.next,
+  .head .stats:not(.dim),
+  #start-set.primary {
+    display: none;
   }
 
   .sheet-handle {
@@ -953,11 +971,12 @@ button.danger.link {
     flex-direction: column;
     gap: 8px;
     width: 100%;
-    padding: 8px 16px 8px;
+    padding: 8px 16px 10px;
     border: 0;
     border-radius: 16px 16px 0 0;
     background: none;
     text-align: left;
+    cursor: grab;
     touch-action: none; /* a drag on the grip moves the sheet, not the page */
   }
 
@@ -1016,6 +1035,12 @@ button.danger.link {
   .sec.grow:not(.collapsed) {
     flex-shrink: 0;
     min-height: 260px; /* a usable list; the sheet scrolls when the sections do not fit */
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    #panel {
+      transition: none;
+    }
   }
 
   /* fingers need bigger targets than a mouse pointer */

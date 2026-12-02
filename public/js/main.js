@@ -113,55 +113,98 @@ const sectionHint = (name, text) => {
 };
 
 // ---------- phone layout: the panel as a bottom sheet ----------
-// Down ("peek") it shows only the progress and the next stop; up ("open") it shows the whole panel.
+// The sheet is the whole panel pushed down until only its bar shows ("peek"); raised ("open") it shows
+// everything. It follows the finger while its grip is dragged and slides to the nearer end on release.
 // On a wide screen none of this is visible and the panel is the usual side column.
+const SHEET_SLIDE_MS = 320; // a little longer than the transition in app.css
 let sheetOpen = false;
+let sheetTimer = 0;
 
 function setSheet(open) {
+  const panel = $('panel');
   sheetOpen = open;
-  $('panel').dataset.sheet = open ? 'open' : 'peek';
+  clearTimeout(sheetTimer);
+  if (open) {
+    panel.dataset.sheet = 'open';
+  } else if (panel.dataset.sheet === 'open' || panel.dataset.sheet === 'closing') {
+    // the content stays visible while the sheet slides down, then goes out of reach
+    panel.dataset.sheet = 'closing';
+    sheetTimer = setTimeout(() => {
+      panel.dataset.sheet = 'peek';
+      panel.scrollTop = 0;
+    }, SHEET_SLIDE_MS);
+  } else {
+    panel.dataset.sheet = 'peek';
+  }
   const handle = $('sheet-handle');
   handle.setAttribute('aria-expanded', String(open));
   handle.setAttribute('aria-label', t(open ? 'sheet.close' : 'sheet.open'));
+  measureSheet();
+}
+
+/** Tells the styles how tall the sheet's bar is (the map ends there) and how much of the sheet shows (the toast sits above it). */
+function measureSheet() {
+  if (!PHONE.matches) return;
+  const bar = $('sheet-handle').parentElement;
+  $('app').style.setProperty('--peek-h', `${bar.offsetHeight}px`);
+  $('app').style.setProperty('--sheet-h', `${sheetOpen ? $('panel').offsetHeight : bar.offsetHeight}px`);
 }
 
 function bindSheet() {
+  const panel = $('panel');
   const handle = $('sheet-handle');
-  let downY = null;
-  let swiped = false;
+  let drag = null; // { y, from, max, wasOpen, lastY, lastT, speed } while a finger is on the grip
+
   handle.addEventListener('pointerdown', (event) => {
-    downY = event.clientY;
+    if (event.button > 0) return;
+    const max = panel.offsetHeight - handle.parentElement.offsetHeight; // how far down the lowered sheet sits
+    drag = { y: event.clientY, from: sheetOpen ? 0 : max, max, wasOpen: sheetOpen, lastY: event.clientY, lastT: event.timeStamp, speed: 0 };
     handle.setPointerCapture?.(event.pointerId);
   });
-  handle.addEventListener('pointerup', (event) => {
-    if (downY === null) return;
-    const dy = event.clientY - downY;
-    downY = null;
-    if (Math.abs(dy) < 24) return; // a tap: the click handler toggles
-    swiped = true; // a swipe: up opens, down closes, and the click that may follow is ignored
-    setTimeout(() => {
-      swiped = false;
-    }, 80);
-    setSheet(dy < 0);
+  handle.addEventListener('pointermove', (event) => {
+    if (!drag) return;
+    const dy = event.clientY - drag.y;
+    if (!panel.classList.contains('dragging')) {
+      if (Math.abs(dy) < 6) return; // still a tap
+      clearTimeout(sheetTimer);
+      panel.classList.add('dragging');
+      panel.dataset.sheet = 'closing'; // everything visible, nothing scrolling, while it moves
+    }
+    const elapsed = event.timeStamp - drag.lastT;
+    if (elapsed > 0) drag.speed = (event.clientY - drag.lastY) / elapsed; // px per ms, down is positive
+    drag.lastY = event.clientY;
+    drag.lastT = event.timeStamp;
+    panel.style.transform = `translateY(${Math.min(drag.max, Math.max(0, drag.from + dy))}px)`;
   });
-  handle.addEventListener('pointercancel', () => {
-    downY = null;
-  });
-  handle.addEventListener('click', () => {
-    if (!swiped) setSheet(!sheetOpen);
+  const release = (event) => {
+    if (!drag) return;
+    const { y, from, max, wasOpen, speed } = drag;
+    drag = null;
+    if (!panel.classList.contains('dragging')) {
+      if (event.type === 'pointerup') setSheet(!wasOpen); // a tap toggles
+      return;
+    }
+    const at = Math.min(max, Math.max(0, from + event.clientY - y));
+    // a flick decides by its direction, a slow drag by which end is nearer
+    const open = Math.abs(speed) > 0.35 ? speed < 0 : at < max / 2;
+    panel.classList.remove('dragging'); // the transition is back on: it slides from where the finger left it
+    panel.style.transform = '';
+    setSheet(open);
+  };
+  handle.addEventListener('pointerup', release);
+  handle.addEventListener('pointercancel', release);
+  // taps are handled above; this is the keyboard (Enter or Space on the grip)
+  handle.addEventListener('click', (event) => {
+    if (event.detail === 0) setSheet(!sheetOpen);
   });
   $('sheet-search').addEventListener('click', () => {
     setSheet(true);
     setSection('list', true);
     $('search').focus();
   });
-  // The map ends where the lowered sheet begins (so its credit stays visible) and the toast sits above the sheet.
-  new ResizeObserver(() => {
-    if (!PHONE.matches) return;
-    const height = `${$('panel').offsetHeight}px`;
-    $('app').style.setProperty('--sheet-h', height);
-    if (!sheetOpen) $('app').style.setProperty('--peek-h', height);
-  }).observe($('panel'));
+  const observer = new ResizeObserver(measureSheet);
+  observer.observe(panel);
+  observer.observe(handle.parentElement);
   setSheet(false);
 }
 

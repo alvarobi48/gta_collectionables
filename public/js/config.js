@@ -44,7 +44,7 @@ export const CONFIG = {
   supabase: { url: 'https://xwajjnyzrmhfpwfyxbaz.supabase.co', anonKey: 'sb_publishable_dzLHYz8cHjX6FtyAAdb2YQ_5czEfX38' },
   // Whether every signed-in visitor may send photos of a spot (they wait for an admin's approval).
   // While false only admins see the button; the database rules allow it either way.
-  photoSubmissions: false,
+  photoSubmissions: true,
   // The owner's own captures: <id>.png|jpg|jpeg|webp in public/photos/, listed by tools/serve.py.
   ownPhotos: 'photos/',
   // Where the code lives and where to report a problem (linked from "Acerca de"). '' hides the link.

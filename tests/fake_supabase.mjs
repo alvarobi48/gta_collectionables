@@ -12,6 +12,7 @@
 // Supabase does, with the session after the # of the address. An email starting with "admin" is an admin.
 import { randomUUID } from 'node:crypto';
 import http from 'node:http';
+import { mergeMarks, readMarks } from '../public/js/sync.js';
 
 const port = Number(process.argv[2] || 8020);
 const users = new Map(); // email -> { id, email, created }
@@ -19,6 +20,7 @@ const TEST_PEOPLE = ['admin@prueba.test', 'amigo@prueba.test', 'otra@prueba.test
 const sessions = new Map(); // access token -> user
 const refreshTokens = new Map(); // refresh token -> user
 let photos = []; // rows of public.photos
+const progress = new Map(); // user id -> marks (public.progress)
 const objects = new Map(); // "bucket/path" -> { type, body, owner }
 
 const b64 = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -145,6 +147,17 @@ ${link('nobody', 'Cancelar (volver sin entrar)')}`;
 
   // ---------- database ----------
   if (path === '/rest/v1/rpc/am_i_admin') return send(res, 200, isAdmin(user));
+  if (path === '/rest/v1/rpc/sync_progress' && req.method === 'POST') {
+    if (!user) return send(res, 401, { code: '42501', message: 'permission denied for function sync_progress' });
+    const { changes } = json();
+    const clean = readMarks(changes);
+    if (!changes || typeof changes !== 'object' || Object.keys(clean).length !== Object.keys(changes).length) {
+      return send(res, 400, { code: 'P0001', message: 'malformed mark' });
+    }
+    // as in the database: the later change wins, and a tie keeps what is stored
+    progress.set(user.id, mergeMarks(progress.get(user.id) || {}, clean));
+    return send(res, 200, progress.get(user.id));
+  }
   if (path === '/rest/v1/photos') {
     const idFilter = (url.searchParams.get('id') || '').replace(/^eq\./, '');
     if (req.method === 'GET') {

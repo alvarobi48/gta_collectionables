@@ -41,7 +41,7 @@ export const CONFIG = {
   // Optional accounts and photo submissions (see README: "Cuentas y fotos"). Leave both empty to keep
   // them off. These two values are public by design: what a visitor may do is decided by the rules
   // in supabase/schema.sql, not by keeping them secret.
-  supabase: { url: '', anonKey: '' },
+  supabase: { url: 'https://xwajjnyzrmhfpwfyxbaz.supabase.co', anonKey: 'sb_publishable_dzLHYz8cHjX6FtyAAdb2YQ_5czEfX38' },
   // Whether every signed-in visitor may send photos of a spot (they wait for an admin's approval).
   // While false only admins see the button; the database rules allow it either way.
   photoSubmissions: false,

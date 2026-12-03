@@ -126,6 +126,15 @@ export function takeSignInError() {
   return true;
 }
 
+/**
+ * Sends changed marks to the account and returns all of its marks after the database has merged them
+ * (sync_progress in supabase/schema.sql: for each collectible the later change wins).
+ */
+export async function syncProgress(changes) {
+  if (!user) throw new Error(t('err.signInFirst'));
+  return run(client.rpc('sync_progress', { changes }));
+}
+
 export async function signOut() {
   await run(client.auth.signOut());
 }

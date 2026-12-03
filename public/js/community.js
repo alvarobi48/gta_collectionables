@@ -13,6 +13,8 @@ let hooks = {
   itemName: (id) => id, // display name of a collectible
   showItem: () => {}, // centre the map on a collectible and open its popup
   onPhotosChanged: () => {}, // (itemId?) the approved photos changed
+  onAccount: () => {}, // (user id or null) somebody signed in or out
+  syncNote: () => '', // one line for the account screen about the state of the progress sync
 };
 const previews = []; // object URLs to release when the review screen closes
 
@@ -21,6 +23,12 @@ export const communityPhoto = (itemId) => photos.get(itemId) || null;
 
 /** Whether accounts and community photos are switched on (a backend is configured and reachable). */
 export const communityOn = () => on;
+
+/** The id of the signed-in account, or null. */
+export const accountId = () => (on && backend.currentUser() ? backend.currentUser().id : null);
+
+/** Sends changed marks to the account; resolves to all of the account's marks (see backend.syncProgress). */
+export const pushProgress = (changes) => backend.syncProgress(changes);
 
 /** Redraws the texts of this module that stay on screen (called when the language changes). */
 export function refreshCommunity() {
@@ -31,7 +39,10 @@ export async function initCommunity(options) {
   hooks = { ...hooks, ...options };
   if (!backend.backendConfigured()) return;
   const failed = backend.takeSignInError();
-  on = await backend.initBackend(renderAccount);
+  on = await backend.initBackend(() => {
+    renderAccount();
+    hooks.onAccount(accountId());
+  });
   if (!on) return;
   if (failed) hooks.toast(t('account.notSignedIn'));
   $('account-open').hidden = false;
@@ -86,10 +97,12 @@ function renderAccount() {
     dialog.replaceChildren(
       el('h2', { text: t('account.yours') }),
       el('p', { text: t(backend.isAdmin() ? 'account.asAdmin' : 'account.as', { email: user.email }) }),
-      el('p', {
-        class: 'dim',
-        text: backend.isAdmin() ? t('account.adminNote') : CONFIG.photoSubmissions ? t('account.userNote') : t('account.ready'),
-      }),
+      el('p', { class: 'dim', text: hooks.syncNote() }),
+      ...(backend.isAdmin()
+        ? [el('p', { class: 'dim', text: t('account.adminNote') })]
+        : CONFIG.photoSubmissions
+          ? [el('p', { class: 'dim', text: t('account.userNote') })]
+          : []),
       buttons,
     );
     return;

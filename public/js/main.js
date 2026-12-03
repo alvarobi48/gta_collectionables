@@ -1,9 +1,10 @@
 // Page logic: map, markers, panel, persistence. The route itself is computed in worker.js.
 // All text that comes from the data files is inserted with textContent, never as HTML.
-import { bindCommunityDialogs, communityOn, communityPhoto, initCommunity, popupExtras, refreshCommunity } from './community.js';
+import { accountId, bindCommunityDialogs, communityOn, communityPhoto, initCommunity, popupExtras, pushProgress, refreshCommunity } from './community.js';
 import { CATEGORY_NAMES, CONFIG } from './config.js';
 import { $, el } from './dom.js';
 import { decodeIds, encodeIds } from './share.js';
+import { MARK_ID, mergeMarks, readMarks } from './sync.js';
 import { LANGUAGES, language, locale, pickLanguage, setLanguage, t, translatePage } from './i18n.js';
 
 const L = window.L;
@@ -254,6 +255,141 @@ function save() {
   } catch {
     // storage unavailable (private window): progress lasts until the tab closes
   }
+  if (journal(Date.now())) queueSync();
+}
+
+// ---------- the journal of marks, and syncing it with the account ----------
+// What travels between devices is not the list of collected ids but when each one last changed:
+// marks = { id: [1 or 0, time in ms] } (see sync.js). The journal is kept whether or not anybody is
+// signed in, so that the times are right when an account is first used. Ids the map no longer has
+// stay in it: the map data changes and they may come back.
+const MARKS_KEY = `${CONFIG.storageKey}-marks`;
+let marks = {};
+const dirty = new Set(); // ids whose mark the account has not received yet
+let syncedUser = null; // the account this browser last synced with
+let syncing = false;
+let syncAgain = false;
+let syncTimer = 0;
+let syncFailed = false;
+let syncedAt = 0; // when the last sync succeeded, in ms
+
+function storeMarks() {
+  try {
+    localStorage.setItem(MARKS_KEY, JSON.stringify({ marks, dirty: [...dirty], user: syncedUser }));
+  } catch {
+    // storage unavailable: the journal lasts until the tab closes
+  }
+}
+
+function loadMarks() {
+  let data;
+  try {
+    data = JSON.parse(localStorage.getItem(MARKS_KEY) || 'null');
+  } catch {
+    data = null;
+  }
+  if (!data || typeof data !== 'object') return;
+  marks = readMarks(data.marks);
+  for (const id of Array.isArray(data.dirty) ? data.dirty : []) if (marks[id]) dirty.add(id);
+  if (typeof data.user === 'string') syncedUser = data.user;
+}
+
+/**
+ * Brings the journal in line with `found`: every difference is recorded as a change made at `when`.
+ * Returns true if anything changed. Called with 0 on load, for marks older than the journal.
+ */
+function journal(when) {
+  let changed = false;
+  for (let i = 0; i < S; i++) {
+    const id = stops[i].id;
+    const state = found[i] ? 1 : 0;
+    if ((marks[id] ? marks[id][0] : 0) === state) continue;
+    marks[id] = [state, when];
+    dirty.add(id);
+    changed = true;
+  }
+  if (changed) storeMarks();
+  return changed;
+}
+
+/** Syncs soon: a few marks in a row go out together. Does nothing when nobody is signed in. */
+function queueSync(delay = 2500) {
+  if (!accountId()) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(syncNow, delay);
+}
+
+/**
+ * Sends the marks the account has not seen and takes back the account's merged marks. The first time
+ * an account is used in this browser, everything already marked here joins it.
+ */
+async function syncNow() {
+  const user = accountId();
+  if (!user) return;
+  if (syncing) {
+    syncAgain = true;
+    return;
+  }
+  syncing = true;
+  clearTimeout(syncTimer);
+  try {
+    const first = syncedUser !== user;
+    if (first) for (const id of Object.keys(marks)) dirty.add(id);
+    const sent = {};
+    for (const id of dirty) if (MARK_ID.test(id)) sent[id] = marks[id];
+    const joined = first && Object.values(sent).some((mark) => mark[0] === 1);
+    const theirs = readMarks(await pushProgress(sent));
+    for (const id of Object.keys(sent)) {
+      if (marks[id] !== sent[id]) continue; // it changed again meanwhile: still to be sent
+      dirty.delete(id);
+      // take the account's version of what was just sent: the database caps times in the future, so a
+      // device whose clock runs fast cannot keep out-voting the others
+      if (theirs[id]) marks[id] = theirs[id];
+    }
+    marks = mergeMarks(marks, theirs);
+    syncedUser = user;
+    storeMarks();
+    syncFailed = false;
+    syncedAt = Date.now();
+    // what other devices changed
+    let gained = 0;
+    let lost = 0;
+    for (let i = 0; i < S; i++) {
+      const mark = marks[stops[i].id];
+      if (!mark || mark[0] === (found[i] ? 1 : 0)) continue;
+      found[i] = mark[0];
+      if (mark[0]) gained++;
+      else lost++;
+    }
+    if (gained || lost) {
+      order = order.filter((i) => !found[i]);
+      updateRanks();
+      save();
+      refreshAllMarkers();
+      renderAll();
+      scheduleSolve(lost > 0); // something came back: plan again; otherwise mend the route
+      const changed = t('sync.changed', { n: number.format(gained + lost) });
+      toast(joined ? `${t('sync.joined')} ${changed}` : changed);
+    } else if (joined) {
+      toast(t('sync.joined'));
+    }
+  } catch {
+    syncFailed = true; // offline, or the backend is paused: the journal keeps the changes for next time
+    syncTimer = setTimeout(syncNow, 60000);
+  } finally {
+    syncing = false;
+    refreshCommunity();
+    if (syncAgain) {
+      syncAgain = false;
+      queueSync(500);
+    }
+  }
+}
+
+/** One line for the account screen. */
+function syncNote() {
+  if (syncFailed) return t('sync.failed');
+  return syncedAt ? t('sync.ok', { time: new Date(syncedAt).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) }) : t('sync.starting');
 }
 
 /**
@@ -304,6 +440,13 @@ function restore() {
   }
   const snap = readSnapshot(data);
   if (snap) adopt(snap);
+  // where the journal knows better (an id that went away and came back), it decides
+  loadMarks();
+  for (let i = 0; i < S; i++) {
+    const mark = marks[stops[i].id];
+    if (mark) found[i] = mark[0];
+  }
+  journal(0);
 }
 
 // ---------- progress out and in: a file, or a link ----------
@@ -368,6 +511,7 @@ function offerProgress(snap, source) {
   const lines = [`${source === 'file' ? t('progress.fromFile', { n }) : t('progress.fromLink', { n })} ${t('progress.current', { n: number.format(mine) })}`];
   if (snap.unknown) lines.push(t('progress.unknown', { n: number.format(snap.unknown) }));
   if (source === 'file') lines.push(t('progress.replaceNote'));
+  if (accountId()) lines.push(t('progress.syncedNote'));
   const buttons = el('div', { class: 'buttons' });
   if (mine) buttons.append(el('button', { type: 'button', class: 'primary', text: t('progress.merge'), onclick: () => done(true) }));
   buttons.append(
@@ -1143,7 +1287,7 @@ function bindPanel() {
     save();
   });
   $('opt-reset').addEventListener('click', () => {
-    if (!window.confirm(t('opt.resetConfirm'))) return;
+    if (!window.confirm(accountId() ? t('opt.resetConfirmSynced') : t('opt.resetConfirm'))) return;
     found.fill(0);
     refreshAllMarkers();
     setStart(null);
@@ -1231,7 +1375,7 @@ function openAbout() {
       '.',
     ),
     el('h3', { text: t('about.privacyTitle') }),
-    el('p', { text: t('about.privacy') + (communityOn() ? ` ${t('about.privacyAccounts')}` : '') }),
+    el('p', { text: communityOn() ? t('about.privacyAccounts') : t('about.privacy') }),
     el('p', { class: 'dim small', text: t('about.fan') }),
     el('p', { class: 'small' }, link('privacidad.html', t('about.policy'))),
     ...(CONFIG.repository ? [el('p', { class: 'small' }, link(CONFIG.repository, t('about.source')))] : []),
@@ -1340,6 +1484,11 @@ async function main() {
   scheduleSolve(true); // only does something if a start was saved
   readAddress();
   window.addEventListener('hashchange', readAddress);
+  // pick up what other devices changed when coming back to the tab or to the network
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && Date.now() - syncedAt > 30000) syncNow();
+  });
+  window.addEventListener('online', syncNow);
 
   // Optional accounts and community photos; the map does not wait for them.
   map.on('popupclose', () => {
@@ -1352,6 +1501,8 @@ async function main() {
     showItem: (id) => indexById.has(id) && focusStop(indexById.get(id)),
     // redraw the open popup if its photo changed
     onPhotosChanged: (id) => id && id === popupItem && openPopup(indexById.get(id)),
+    onAccount: (user) => user && syncNow(),
+    syncNote,
   });
 }
 

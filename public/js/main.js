@@ -1233,6 +1233,7 @@ function openAbout() {
     el('h3', { text: t('about.privacyTitle') }),
     el('p', { text: t('about.privacy') + (communityOn() ? ` ${t('about.privacyAccounts')}` : '') }),
     el('p', { class: 'dim small', text: t('about.fan') }),
+    el('p', { class: 'small' }, link('privacidad.html', t('about.policy'))),
     ...(CONFIG.repository ? [el('p', { class: 'small' }, link(CONFIG.repository, t('about.source')))] : []),
     el('div', { class: 'buttons' }, el('button', { type: 'button', text: t('close'), onclick: () => dialog.close() })),
   );

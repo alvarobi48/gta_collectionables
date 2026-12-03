@@ -46,5 +46,20 @@ begin
   return parts[1 : array_length(parts, 1) - 1];
 end
 $$;
+-- Supabase refuses DELETE on its storage tables from plain SQL (the files would be left behind); the
+-- Storage API sets storage.allow_delete_query for its own deletes. Copied from supabase/storage,
+-- migrations/tenant/0055-prevent-direct-deletes.sql, after the owner's first real run of
+-- selftest.sql failed on it.
+create function storage.protect_delete() returns trigger language plpgsql as $$
+begin
+  if coalesce(current_setting('storage.allow_delete_query', true), 'false') != 'true' then
+    raise exception 'Direct deletion from storage tables is not allowed. Use the Storage API instead.'
+      using hint = 'This prevents accidental data loss from orphaned objects.', errcode = '42501';
+  end if;
+  return null;
+end;
+$$;
+create trigger protect_buckets_delete before delete on storage.buckets for each statement execute function storage.protect_delete();
+create trigger protect_objects_delete before delete on storage.objects for each statement execute function storage.protect_delete();
 grant usage on schema storage to anon, authenticated;
 grant all on storage.objects, storage.buckets to anon, authenticated;

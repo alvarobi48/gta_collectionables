@@ -13,6 +13,7 @@ declare
   failed text := '';
   n bigint;
   flag boolean;
+  j jsonb;
 begin
   begin
     -- ---------- setup (as the database owner) ----------
@@ -23,6 +24,9 @@ begin
     insert into private.admins (user_id) values (adm);
     insert into public.photos (item_id, status, public_path, uploader, approved_at)
       values ('selftest-approved', 'approved', 'selftest-approved/' || gen_random_uuid(), adm, now());
+    -- for the account-deletion checks at the end; named so the photo counts below do not see it
+    insert into public.photos (item_id, status, public_path, uploader, approved_at)
+      values ('kept-selftest', 'approved', 'kept-selftest/' || gen_random_uuid(), u2, now());
 
     -- ---------- user 1 ----------
     set local role authenticated;
@@ -160,6 +164,12 @@ begin
 
     -- ---------- storage ----------
     begin
+      -- Supabase refuses DELETE on storage tables from SQL unless this is set (its Storage API sets it
+      -- for its own deletes), because deleting a row leaves the file behind. Here the rows are made up
+      -- and everything is undone at the end, so setting it for this transaction lets the delete rules
+      -- below be checked for what they are.
+      perform set_config('storage.allow_delete_query', 'true', true);
+
       -- user 1
       begin
         insert into storage.objects (bucket_id, name, owner_id) values ('submissions', u1 || '/selftest-1', u1::text);
@@ -231,6 +241,111 @@ begin
       if n = 1 then passed := passed + 1; else failed := failed || E'\n- the admin could not delete a submitted file'; end if;
     exception when others then
       failed := failed || E'\n- the storage checks could not run: ' || sqlerrm;
+    end;
+
+    -- ---------- progress ----------
+    begin
+      -- user 1
+      reset role;
+      set local role authenticated;
+      perform set_config('request.jwt.claim.sub', u1::text, true);
+      perform set_config('request.jwt.claims', json_build_object('sub', u1, 'role', 'authenticated')::text, true);
+
+      select public.sync_progress('{"selftest-a": [1, 100], "selftest-b": [1, 100]}'::jsonb) into j;
+      if j -> 'selftest-a' ->> 0 = '1' and j -> 'selftest-b' ->> 0 = '1' then passed := passed + 1;
+      else failed := failed || E'\n- progress was not stored: ' || j::text; end if;
+
+      select public.sync_progress('{"selftest-a": [0, 50]}'::jsonb) into j;
+      if j -> 'selftest-a' ->> 0 = '1' then passed := passed + 1;
+      else failed := failed || E'\n- an older change overwrote a newer mark'; end if;
+
+      select public.sync_progress('{"selftest-a": [0, 200]}'::jsonb) into j;
+      if j -> 'selftest-a' ->> 0 = '0' and j -> 'selftest-b' ->> 0 = '1' then passed := passed + 1;
+      else failed := failed || E'\n- a newer change did not win, or touched another mark: ' || j::text; end if;
+
+      select public.sync_progress('{"selftest-c": [1, 99999999999999999]}'::jsonb) into j;
+      if (j -> 'selftest-c' ->> 1)::numeric < extract(epoch from now()) * 1000 + 600000 then passed := passed + 1;
+      else failed := failed || E'\n- a mark dated in the far future was stored as sent'; end if;
+
+      begin
+        perform public.sync_progress('{"Not An Id": [1, 1]}'::jsonb);
+        failed := failed || E'\n- a malformed id was accepted as progress';
+      exception when others then passed := passed + 1;
+      end;
+      begin
+        perform public.sync_progress('{"selftest-d": "yes"}'::jsonb);
+        failed := failed || E'\n- a malformed mark was accepted as progress';
+      exception when others then passed := passed + 1;
+      end;
+
+      begin
+        update public.progress set marks = '{"selftest-x": [1, 1]}'::jsonb;
+        get diagnostics n = row_count;
+        if n = 0 then passed := passed + 1; else failed := failed || E'\n- a user could write their progress row directly'; end if;
+      exception when insufficient_privilege then passed := passed + 1;
+      end;
+
+      -- user 2
+      perform set_config('request.jwt.claim.sub', u2::text, true);
+      perform set_config('request.jwt.claims', json_build_object('sub', u2, 'role', 'authenticated')::text, true);
+
+      select count(*) into n from public.progress;
+      if n = 0 then passed := passed + 1; else failed := failed || E'\n- a user can read another user''s progress'; end if;
+
+      select public.sync_progress('{}'::jsonb) into j;
+      if j = '{}'::jsonb then passed := passed + 1; else failed := failed || E'\n- a new user''s progress is not empty: ' || j::text; end if;
+
+      begin
+        insert into public.progress (user_id, marks) values (u1, '{}'::jsonb) on conflict (user_id) do update set marks = '{}'::jsonb;
+        failed := failed || E'\n- a user could overwrite another user''s progress';
+      exception when insufficient_privilege then passed := passed + 1;
+      end;
+
+      -- visitor
+      reset role;
+      set local role anon;
+      perform set_config('request.jwt.claim.sub', '', true);
+      perform set_config('request.jwt.claims', '', true);
+      begin
+        perform public.sync_progress('{}'::jsonb);
+        failed := failed || E'\n- a visitor without an account could store progress';
+      exception when others then passed := passed + 1;
+      end;
+      begin
+        select count(*) into n from public.progress;
+        if n = 0 then passed := passed + 1; else failed := failed || E'\n- a visitor can read progress'; end if;
+      exception when insufficient_privilege then passed := passed + 1;
+      end;
+      begin
+        perform public.delete_my_account();
+        failed := failed || E'\n- a visitor without an account could call delete_my_account';
+      exception when others then passed := passed + 1;
+      end;
+    exception when others then
+      failed := failed || E'\n- the progress checks could not run: ' || sqlerrm;
+    end;
+
+    -- ---------- deleting an account (user 2) ----------
+    begin
+      reset role;
+      set local role authenticated;
+      perform set_config('request.jwt.claim.sub', u2::text, true);
+      perform set_config('request.jwt.claims', json_build_object('sub', u2, 'role', 'authenticated')::text, true);
+      perform public.delete_my_account();
+      reset role;
+
+      select count(*) into n from auth.users where id = u2;
+      if n = 0 then passed := passed + 1; else failed := failed || E'\n- delete_my_account left the account in place'; end if;
+      select count(*) into n from auth.users where id in (u1, adm);
+      if n = 2 then passed := passed + 1; else failed := failed || E'\n- delete_my_account removed somebody else''s account'; end if;
+      select count(*) into n from public.progress where user_id = u2;
+      if n = 0 then passed := passed + 1; else failed := failed || E'\n- delete_my_account left the progress behind'; end if;
+      select count(*) into n from public.progress where user_id = u1;
+      if n = 1 then passed := passed + 1; else failed := failed || E'\n- delete_my_account removed another user''s progress'; end if;
+      select count(*) into n from public.photos where item_id = 'kept-selftest' and uploader is null and status = 'approved';
+      if n = 1 then passed := passed + 1; else failed := failed || E'\n- an approved photo did not survive its author''s account, or kept the author'; end if;
+    exception when others then
+      failed := failed || E'\n- the account-deletion checks could not run: ' || sqlerrm;
     end;
 
     -- Leave through an exception so that everything above is rolled back.

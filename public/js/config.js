@@ -42,6 +42,9 @@ export const CONFIG = {
   // them off. These two values are public by design: what a visitor may do is decided by the rules
   // in supabase/schema.sql, not by keeping them secret.
   supabase: { url: '', anonKey: '' },
+  // Whether every signed-in visitor may send photos of a spot (they wait for an admin's approval).
+  // While false only admins see the button; the database rules allow it either way.
+  photoSubmissions: false,
   // The owner's own captures: <id>.png|jpg|jpeg|webp in public/photos/, listed by tools/serve.py.
   ownPhotos: 'photos/',
   // Where the code lives and where to report a problem (linked from "Acerca de"). '' hides the link.

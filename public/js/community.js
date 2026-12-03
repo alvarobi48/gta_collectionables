@@ -1,6 +1,7 @@
 // The screens of the optional community features: account, sending a photo, admin review.
 // main.js calls initCommunity() once; if no backend is configured nothing here is ever shown.
 import * as backend from './backend.js';
+import { CONFIG } from './config.js';
 import { $, el } from './dom.js';
 import { locale, t } from './i18n.js';
 import { ACCEPT_ATTRIBUTE } from './images.js';
@@ -29,8 +30,10 @@ export function refreshCommunity() {
 export async function initCommunity(options) {
   hooks = { ...hooks, ...options };
   if (!backend.backendConfigured()) return;
+  const failed = backend.takeSignInError();
   on = await backend.initBackend(renderAccount);
   if (!on) return;
+  if (failed) hooks.toast(t('account.notSignedIn'));
   $('account-open').hidden = false;
   $('account-open').addEventListener('click', openAccount);
   renderAccount();
@@ -85,57 +88,34 @@ function renderAccount() {
       el('p', { text: t(backend.isAdmin() ? 'account.asAdmin' : 'account.as', { email: user.email }) }),
       el('p', {
         class: 'dim',
-        text: t(backend.isAdmin() ? 'account.adminNote' : 'account.userNote'),
+        text: backend.isAdmin() ? t('account.adminNote') : CONFIG.photoSubmissions ? t('account.userNote') : t('account.ready'),
       }),
       buttons,
     );
     return;
   }
 
-  const email = el('input', { type: 'email', name: 'email', autocomplete: 'email', required: '', placeholder: t('account.emailPlaceholder') });
-  const password = el('input', { type: 'password', name: 'password', autocomplete: 'current-password', required: '', minlength: '6' });
   const message = el('p', { class: 'message', role: 'status' });
-  const enter = el('button', { type: 'submit', class: 'primary', text: t('account.signIn') });
-  const create = el('button', { type: 'button', text: t('account.create') });
-  const form = el(
-    'form',
-    {},
-    el('label', {}, el('span', { text: t('account.email') }), email),
-    el('label', {}, el('span', { text: t('account.password') }), password),
-    message,
-    el('div', { class: 'buttons' }, enter, create, close),
-  );
-  const act = async (creating) => {
-    if (!form.reportValidity()) return;
-    enter.disabled = create.disabled = true;
-    message.textContent = t(creating ? 'account.creating' : 'account.entering');
-    try {
-      if (creating) {
-        const { confirm } = await backend.signUp(email.value.trim(), password.value);
-        if (confirm) {
-          message.textContent = t('account.confirm');
-          return;
-        }
-      } else {
-        await backend.signIn(email.value.trim(), password.value);
+  const enter = el('button', {
+    type: 'button',
+    class: 'primary',
+    text: t('account.google'),
+    onclick: async () => {
+      enter.disabled = true;
+      message.textContent = t('account.leaving');
+      try {
+        await backend.signInWithGoogle(); // the page leaves for Google here
+      } catch (error) {
+        message.textContent = error.message;
+        enter.disabled = false;
       }
-      dialog.close();
-      hooks.toast(t('account.signedIn'));
-    } catch (error) {
-      message.textContent = error.message;
-    } finally {
-      enter.disabled = create.disabled = false;
-    }
-  };
-  form.addEventListener('submit', (event) => {
-    event.preventDefault();
-    act(false);
+    },
   });
-  create.addEventListener('click', () => act(true));
   dialog.replaceChildren(
     el('h2', { text: t('account.optional') }),
     el('p', { text: t('account.why') }),
-    form,
+    message,
+    el('div', { class: 'buttons' }, enter, close),
     el('p', {
       class: 'dim small',
       text: t('account.privacy'),
@@ -147,6 +127,8 @@ function renderAccount() {
 /** Nodes to add to the popup of an item: the upload button, or an invitation to sign in. */
 export function popupExtras(itemId) {
   if (!on) return [];
+  // Until sending photos is open to everyone (CONFIG.photoSubmissions), only admins see it.
+  if (!CONFIG.photoSubmissions && !backend.isAdmin()) return [];
   if (!backend.currentUser()) {
     return [el('p', { class: 'own dim' }, el('button', { type: 'button', class: 'link', text: t('photo.signInToSend'), onclick: openAccount }))];
   }

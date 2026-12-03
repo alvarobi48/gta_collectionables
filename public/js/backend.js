@@ -47,12 +47,8 @@ function loadScript(src) {
 function friendly(error) {
   const message = String((error && error.message) || error || '');
   const code = String((error && error.code) || '');
-  if (/invalid login credentials/i.test(message)) return t('err.credentials');
-  if (/already registered|already been registered/i.test(message)) return t('err.exists');
-  if (/email not confirmed/i.test(message)) return t('err.unconfirmed');
-  if (/at least (\d+) characters/i.test(message)) return t('err.passwordLength', { n: message.match(/at least (\d+)/i)[1] });
+  if (/provider is not enabled|unsupported provider/i.test(message)) return t('err.provider');
   if (/rate limit|too many/i.test(message)) return t('err.rateLimit');
-  if (/valid email|invalid email|invalid format/i.test(message)) return t('err.email');
   if (code === '23505' || /duplicate key/i.test(message)) return t('err.duplicate');
   // raised in Spanish by the pending-limit trigger of supabase/schema.sql
   if (/demasiadas fotos pendientes/i.test(message)) return t('err.tooManyPending');
@@ -83,6 +79,8 @@ async function refresh(session) {
       admin = false;
     }
   }
+  // the library empties what Google's return left after the # but leaves the # itself
+  if (location.href.endsWith('#')) history.replaceState(null, '', location.pathname + location.search);
   notify();
 }
 
@@ -106,15 +104,26 @@ export async function initBackend(onChange) {
   return true;
 }
 
-export async function signIn(email, password) {
-  await run(client.auth.signInWithPassword({ email, password }));
+/**
+ * Sends the browser to Google to sign in; it comes back to this same page already signed in.
+ * Google is the only way in: the free plan's built-in mail only reaches the project's own team, so
+ * confirming an address or recovering a password by email would not work for anyone else.
+ */
+export async function signInWithGoogle() {
+  await run(client.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname } }));
 }
 
-/** Returns { confirm: true } when the account exists but the email must be confirmed before signing in. */
-export async function signUp(email, password) {
-  const emailRedirectTo = location.origin + location.pathname;
-  const data = await run(client.auth.signUp({ email, password, options: { emailRedirectTo } }));
-  return { confirm: !data.session };
+/**
+ * If the address says a sign-in did not complete (the user cancelled at Google, or Google refused),
+ * removes that from the address and returns true. Call it before initBackend, which would otherwise
+ * read the same fields. They come after the #, like the page's own #p= and #item=.
+ */
+export function takeSignInError() {
+  const fields = location.hash.slice(1).split('&');
+  if (!fields.some((f) => f.startsWith('error=') || f.startsWith('error_description='))) return false;
+  const rest = fields.filter((f) => !/^(error|error_code|error_description|sb)=/.test(f) && f);
+  history.replaceState(null, '', location.pathname + location.search + (rest.length ? `#${rest.join('&')}` : ''));
+  return true;
 }
 
 export async function signOut() {

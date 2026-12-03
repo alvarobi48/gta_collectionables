@@ -28,7 +28,8 @@ test('schema: the access rules pass their self-test', { skip }, async () => {
   // the self-test must leave nothing behind
   const left = await db.query(`
     select (select count(*) from public.photos) + (select count(*) from storage.objects)
-         + (select count(*) from auth.users) + (select count(*) from private.admins) as n`);
+         + (select count(*) from auth.users) + (select count(*) from private.admins)
+         + (select count(*) from public.progress) as n`);
   assert.equal(Number(left.rows[0].n), 0);
   const role = await db.query('select current_user');
   assert.equal(role.rows[0].current_user, 'postgres');
@@ -48,6 +49,9 @@ const holes = {
   'anyone signed in may write any file': `create policy hole on storage.objects for insert to authenticated with check (true)`,
   'submitted files are readable by all': `create policy hole on storage.objects for select to anon, authenticated using (true)`,
   'no pending limit': `drop trigger photos_pending_limit on public.photos`,
+  'progress is readable by everyone signed in': `create policy hole on public.progress for select to authenticated using (true)`,
+  'progress can be written directly': `grant insert, update on public.progress to authenticated;
+     create policy hole on public.progress for all to authenticated using (true) with check (true)`,
 };
 for (const [name, sql] of Object.entries(holes)) {
   test(`schema: the self-test catches a hole (${name})`, { skip }, async () => {

@@ -7,13 +7,15 @@
 // then, in the page's browser console on localhost, point the page at it and reload:
 //   localStorage['gta6-backend'] = '{"url":"http://localhost:8020","anonKey":"test"}'
 //
-// Conventions: an email starting with "admin" is an admin; one starting with "confirmar" behaves as if
-// email confirmation were on (sign-up returns no session and sign-in is refused).
+// Signing in: the page only offers Google. Here the "Google" screen is a page of this server that lists
+// three made-up people to sign in as (and a link that cancels), then sends the browser back the way
+// Supabase does, with the session after the # of the address. An email starting with "admin" is an admin.
 import { randomUUID } from 'node:crypto';
 import http from 'node:http';
 
 const port = Number(process.argv[2] || 8020);
-const users = new Map(); // email -> { id, email, password }
+const users = new Map(); // email -> { id, email, created }
+const TEST_PEOPLE = ['admin@prueba.test', 'amigo@prueba.test', 'otra@prueba.test'];
 const sessions = new Map(); // access token -> user
 const refreshTokens = new Map(); // refresh token -> user
 let photos = []; // rows of public.photos
@@ -99,25 +101,44 @@ const server = http.createServer(async (req, res) => {
   };
 
   // ---------- auth ----------
-  if (path === '/auth/v1/signup' && req.method === 'POST') {
-    const { email, password } = json();
-    if (!email || !password || password.length < 6)
-      return send(res, 422, { code: 422, error_code: 'weak_password', msg: 'Password should be at least 6 characters.' });
-    if (users.has(email)) return send(res, 422, { code: 422, error_code: 'user_already_exists', msg: 'User already registered' });
-    const created = { id: randomUUID(), email, password, created: new Date().toISOString() };
-    users.set(email, created);
-    return send(res, 200, email.startsWith('confirmar') ? publicUser(created) : session(created));
+  // The stand-in for Google's sign-in screen. Only ever sends the browser back to this machine.
+  if (path === '/auth/v1/authorize' && req.method === 'GET') {
+    const back = url.searchParams.get('redirect_to') || '';
+    if (!/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(back)) return send(res, 400, { msg: 'fake_supabase: redirect_to must be a page on this machine' });
+    const email = url.searchParams.get('as');
+    if (email === 'nobody') {
+      const cancelled = new URLSearchParams({ error: 'access_denied', error_code: 'access_denied', error_description: 'The user cancelled' });
+      return send(res, 302, undefined, { Location: `${back}#${cancelled}` });
+    }
+    if (TEST_PEOPLE.includes(email)) {
+      if (!users.has(email)) users.set(email, { id: randomUUID(), email, created: new Date().toISOString() });
+      const s = session(users.get(email));
+      const fragment = new URLSearchParams({
+        access_token: s.access_token,
+        expires_in: String(s.expires_in),
+        expires_at: String(s.expires_at),
+        refresh_token: s.refresh_token,
+        token_type: 'bearer',
+        provider_token: 'fake-google-token',
+      });
+      return send(res, 302, undefined, { Location: `${back}#${fragment}` });
+    }
+    const link = (as, text) => {
+      const to = new URLSearchParams({ provider: 'google', redirect_to: back, as });
+      return `<p><a href="/auth/v1/authorize?${to.toString().replace(/&/g, '&amp;')}">${text}</a></p>`;
+    };
+    const page = `<!doctype html><meta charset="utf-8"><title>Google de mentira</title>
+<body style="font: 16px system-ui; max-width: 28rem; margin: 3rem auto; line-height: 1.5">
+<h1 style="font-size: 1.3rem">Google de mentira</h1>
+<p>Imitación local para probar la web. Elige con quién entrar:</p>
+${TEST_PEOPLE.map((person) => link(person, person)).join('')}
+${link('nobody', 'Cancelar (volver sin entrar)')}`;
+    return send(res, 200, Buffer.from(page), { 'Content-Type': 'text/html; charset=utf-8' });
   }
   if (path === '/auth/v1/token' && req.method === 'POST') {
     const body = json();
-    if (url.searchParams.get('grant_type') === 'refresh_token') {
-      const known = refreshTokens.get(body.refresh_token);
-      return known ? send(res, 200, session(known)) : send(res, 400, { code: 400, error_code: 'refresh_token_not_found', msg: 'Invalid Refresh Token' });
-    }
-    const known = users.get(body.email);
-    if (!known || known.password !== body.password) return send(res, 400, { code: 400, error_code: 'invalid_credentials', msg: 'Invalid login credentials' });
-    if (known.email.startsWith('confirmar')) return send(res, 400, { code: 400, error_code: 'email_not_confirmed', msg: 'Email not confirmed' });
-    return send(res, 200, session(known));
+    const known = url.searchParams.get('grant_type') === 'refresh_token' ? refreshTokens.get(body.refresh_token) : null;
+    return known ? send(res, 200, session(known)) : send(res, 400, { code: 400, error_code: 'refresh_token_not_found', msg: 'Invalid Refresh Token' });
   }
   if (path === '/auth/v1/logout') return send(res, 204);
   if (path === '/auth/v1/user') return user ? send(res, 200, publicUser(user)) : send(res, 401, { code: 401, msg: 'Invalid JWT' });

@@ -92,8 +92,17 @@
             <button type="button" data-go="next" aria-label="Siguiente parada" title="Siguiente parada" data-i18n-attrs="aria-label=sec.next,title=sec.next" hidden>
               <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0" /><circle cx="12" cy="10" r="3" /></svg>
             </button>
-            <button type="button" data-go="cats" aria-label="Coleccionables" title="Coleccionables" data-i18n-attrs="aria-label=sec.cats,title=sec.cats">
+            <button type="button" data-go="collectibles" aria-label="Coleccionables" title="Coleccionables" data-i18n-attrs="aria-label=sec.collectibles,title=sec.collectibles">
               <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12l4 6-10 13L2 9Z" /><path d="M11 3 8 9l4 13 4-13-3-6" /><path d="M2 9h20" /></svg>
+            </button>
+            <button type="button" data-go="heists" aria-label="Atracos" title="Atracos" data-i18n-attrs="aria-label=sec.heists,title=sec.heists">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 18v-7" /><path d="M11.119 2.205a2 2 0 0 1 1.762 0l7.84 3.846A.5.5 0 0 1 20.5 7h-17a.5.5 0 0 1-.22-.949z" /><path d="M14 18v-7" /><path d="M18 18v-7" /><path d="M3 22h18" /><path d="M6 18v-7" /></svg>
+            </button>
+            <button type="button" data-go="gangs" aria-label="Bandas" title="Bandas" data-i18n-attrs="aria-label=sec.gangs,title=sec.gangs">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12.5 17-.5-1-.5 1h1z" /><path d="M15 22a1 1 0 0 0 1-1v-1a2 2 0 0 0 1.56-3.25 8 8 0 1 0-11.12 0A2 2 0 0 0 8 20v1a1 1 0 0 0 1 1z" /><circle cx="15" cy="12" r="1" /><circle cx="9" cy="12" r="1" /></svg>
+            </button>
+            <button type="button" data-go="drugs" aria-label="Drogas" title="Drogas" data-i18n-attrs="aria-label=sec.drugs,title=sec.drugs">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2" /><path d="M6.453 15h11.094" /><path d="M8.5 2h7" /></svg>
             </button>
             <button type="button" data-go="list" aria-label="Lista" title="Lista" data-i18n-attrs="aria-label=sec.list,title=sec.list">
               <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h.01" /><path d="M3 18h.01" /><path d="M3 6h.01" /><path d="M8 12h13" /><path d="M8 18h13" /><path d="M8 6h13" /></svg>
@@ -154,22 +163,81 @@
               </div>
             </section>
 
-            <section class="sec" data-sec="cats">
+            <!-- One section per group of categories (CONFIG.sections); main.js fills them from the data and
+                 hides the ones the data has nothing for. They start folded: their rows are long. -->
+            <section class="sec group collapsed" data-sec="collectibles">
               <div class="sec-head">
                 <h2>
-                  <button type="button" class="fold" aria-expanded="true" aria-controls="sec-cats">
+                  <button type="button" class="fold" aria-expanded="false" aria-controls="sec-collectibles">
                     <svg class="ico chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
-                    <span class="sec-title" data-i18n="sec.cats">Coleccionables</span>
-                    <span class="sec-hint" id="hint-cats"></span>
+                    <span class="sec-title" data-i18n="sec.collectibles">Coleccionables</span>
+                    <span class="sec-hint" id="hint-collectibles"></span>
                   </button>
                 </h2>
-                <button type="button" class="eye" id="cats-eye" aria-pressed="true">
+                <button type="button" class="eye" id="eye-collectibles" aria-pressed="true">
                   <svg class="ico on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" /><circle cx="12" cy="12" r="3" /></svg>
                   <svg class="ico off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49" /><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242" /><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143" /><path d="m2 2 20 20" /></svg>
                 </button>
               </div>
-              <div class="sec-body" id="sec-cats">
-                <div class="cats" id="chips"></div>
+              <div class="sec-body" id="sec-collectibles">
+                <div class="cats" id="cats-collectibles"></div>
+              </div>
+            </section>
+
+            <section class="sec group collapsed" data-sec="heists">
+              <div class="sec-head">
+                <h2>
+                  <button type="button" class="fold" aria-expanded="false" aria-controls="sec-heists">
+                    <svg class="ico chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+                    <span class="sec-title" data-i18n="sec.heists">Atracos</span>
+                    <span class="sec-hint" id="hint-heists"></span>
+                  </button>
+                </h2>
+                <button type="button" class="eye" id="eye-heists" aria-pressed="true">
+                  <svg class="ico on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" /><circle cx="12" cy="12" r="3" /></svg>
+                  <svg class="ico off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49" /><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242" /><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143" /><path d="m2 2 20 20" /></svg>
+                </button>
+              </div>
+              <div class="sec-body" id="sec-heists">
+                <div class="cats" id="cats-heists"></div>
+              </div>
+            </section>
+
+            <section class="sec group collapsed" data-sec="gangs">
+              <div class="sec-head">
+                <h2>
+                  <button type="button" class="fold" aria-expanded="false" aria-controls="sec-gangs">
+                    <svg class="ico chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+                    <span class="sec-title" data-i18n="sec.gangs">Bandas</span>
+                    <span class="sec-hint" id="hint-gangs"></span>
+                  </button>
+                </h2>
+                <button type="button" class="eye" id="eye-gangs" aria-pressed="true">
+                  <svg class="ico on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" /><circle cx="12" cy="12" r="3" /></svg>
+                  <svg class="ico off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49" /><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242" /><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143" /><path d="m2 2 20 20" /></svg>
+                </button>
+              </div>
+              <div class="sec-body" id="sec-gangs">
+                <div class="cats" id="cats-gangs"></div>
+              </div>
+            </section>
+
+            <section class="sec group collapsed" data-sec="drugs">
+              <div class="sec-head">
+                <h2>
+                  <button type="button" class="fold" aria-expanded="false" aria-controls="sec-drugs">
+                    <svg class="ico chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+                    <span class="sec-title" data-i18n="sec.drugs">Drogas</span>
+                    <span class="sec-hint" id="hint-drugs"></span>
+                  </button>
+                </h2>
+                <button type="button" class="eye" id="eye-drugs" aria-pressed="true">
+                  <svg class="ico on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" /><circle cx="12" cy="12" r="3" /></svg>
+                  <svg class="ico off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49" /><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242" /><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143" /><path d="m2 2 20 20" /></svg>
+                </button>
+              </div>
+              <div class="sec-body" id="sec-drugs">
+                <div class="cats" id="cats-drugs"></div>
               </div>
             </section>
 

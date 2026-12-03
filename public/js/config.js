@@ -42,7 +42,7 @@ export const CONFIG = {
   // The pictogram of a category is <key>.svg in this folder of the upstream map, unless it is named
   // in ownIcons (the upstream map draws those categories with an emoji and has no file for them).
   icons: 'upstream/icons/',
-  ownIcons: { streetart: 'icons/streetart.svg' },
+  ownIcons: { streetart: 'icons/streetart.svg', lab: 'icons/lab.svg' },
   // On the map, and beside its name, a collectible is the pin the upstream map draws its type with:
   // <name>.webp in this folder, which also lists them (index.json). The pin of a type is its name in
   // lower case with hyphens ("Standout vehicle" -> standout-vehicle), unless pinOfType says otherwise;
@@ -50,7 +50,20 @@ export const CONFIG = {
   // by the page: the same shape, in the category's colour, with its pictogram.
   pins: 'upstream/icons/pins/',
   pinOfType: { 'Message in a bottle': 'message-bottle', '1010 mural': 'mural', 'Unique playlist': 'playlist' },
-  pinOfKind: { card: 'collectible-card', magazine: 'magazine', package: 'hidden-package', vehicle: 'standout-vehicle', waink: 'waink-landmark' },
+  pinOfKind: {
+    card: 'collectible-card',
+    magazine: 'magazine',
+    package: 'hidden-package',
+    vehicle: 'standout-vehicle',
+    waink: 'waink-landmark',
+    gang: 'gang-operation',
+  },
+  // The sections of the menu that hold categories, in order. Each category in stops.json names its
+  // section (tools/build_graph.py decides which); one that names none, or one not listed here, goes
+  // in the first. A section with `off` starts switched off: its points are neither on the map nor in
+  // the route until the visitor turns them on. The name of a section is the text 'sec.<key>' in
+  // i18n.js, and its header and its button in the rail are written out in index.html.
+  sections: [{ key: 'collectibles' }, { key: 'heists', off: true }, { key: 'gangs', off: true }, { key: 'drugs', off: true }],
   // Optional accounts and photo submissions (see README: "Cuentas y fotos"). Leave both empty to keep
   // them off. These two values are public by design: what a visitor may do is decided by the rules
   // in supabase/schema.sql, not by keeping them secret.
@@ -88,4 +101,13 @@ export const CATEGORY_NAMES = {
   bottle: 'Mensajes en botella',
   mural: 'Murales 1010',
   kenton: 'Sets de Kenton',
+  bank: 'Bancos y cajeros',
+  payday: 'Casas de préstamos',
+  safe: 'Cajas fuertes',
+  smash: 'Joyerías (Smash ’n’ Grab)',
+  store: 'Tiendas para atracar',
+  towatm: 'Cajeros remolcables',
+  fence: 'Casas de empeño y Pay ’n’ Spray',
+  gang: 'Operaciones de bandas',
+  lab: 'Laboratorios Kitty Litter',
 };

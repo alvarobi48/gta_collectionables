@@ -44,7 +44,8 @@ function duration(seconds) {
 // ---------- state ----------
 let stops = [];
 let S = 0;
-let categories = []; // { key, label (in the current language), english, colour, total }
+let categories = []; // { key, section, label (in the current language), english, colour, total }
+let groups = []; // the menu's sections of categories (CONFIG.sections): { key, off, cats: [category, …] }
 const catByKey = new Map();
 let found; // Uint8Array(S)
 const kindOff = new Set(); // category keys left out of the route
@@ -263,6 +264,7 @@ function renderBar() {
 const snapshot = () => ({
   found: stops.filter((_, i) => found[i]).map((s) => s.id),
   off: [...kindOff],
+  seen: categories.map((cat) => cat.key), // see readSnapshot
   start,
   follow,
   hideFound,
@@ -428,6 +430,10 @@ function readSnapshot(data) {
   for (const key of Array.isArray(data.off) ? data.off : []) {
     if (catByKey.has(key)) out.off.push(key);
   }
+  // A category this save has never seen (it was made before the map had it) is as a new visitor
+  // finds it: switched off if its section starts off. Saves from before `seen` knew the collectibles only.
+  const seen = new Set(Array.isArray(data.seen) ? data.seen : []);
+  for (const key of startOff()) if (!seen.has(key) && !out.off.includes(key)) out.off.push(key);
   const s = data.start;
   if (s && typeof s === 'object') {
     if (typeof s.stop === 'string' && indexById.has(s.stop)) out.start = { stop: s.stop };
@@ -443,6 +449,7 @@ function readSnapshot(data) {
 function adopt(snap, foundOnly = false) {
   for (const i of snap.found) found[i] = 1;
   if (foundOnly) return;
+  beforeOnly = null;
   kindOff.clear();
   for (const key of snap.off) kindOff.add(key);
   start = snap.start || null;
@@ -771,6 +778,35 @@ function pointFromEvent(event) {
   return x < 0 || y < 0 || x > CONFIG.mapSize || y > CONFIG.mapSize ? null : { x, y };
 }
 
+let beforeOnly = null; // the categories that were off before one was left alone (onlyCategory), to put back
+
+/** The categories that start switched off: those of the sections marked `off` in CONFIG.sections. */
+const startOff = () => groups.filter((group) => group.off).flatMap((group) => group.cats.map((cat) => cat.key));
+
+/**
+ * The categories the progress figures count: those of every section with something switched on (so
+ * hiding one category does not shrink the total, but a section nobody turned on stays out of it).
+ * With everything off, those of the sections that start on.
+ */
+function countedKinds() {
+  let live = groups.filter((group) => group.cats.some((cat) => !kindOff.has(cat.key)));
+  if (!live.length) live = groups.filter((group) => !group.off);
+  return new Set(live.flatMap((group) => group.cats.map((cat) => cat.key)));
+}
+
+/** How many of the counted stops there are, and how many of them are collected. */
+function progress() {
+  const kinds = countedKinds();
+  let total = 0;
+  let done = 0;
+  for (let i = 0; i < S; i++) {
+    if (!kinds.has(stops[i].kind)) continue;
+    total++;
+    done += found[i];
+  }
+  return { total, done };
+}
+
 /** After the set of categories in the route has changed. */
 function categoriesChanged() {
   order = order.filter((i) => !kindOff.has(stops[i].kind));
@@ -782,22 +818,44 @@ function categoriesChanged() {
 }
 
 function toggleCategory(key) {
+  beforeOnly = null;
   if (kindOff.has(key)) kindOff.delete(key);
   else kindOff.add(key);
   categoriesChanged();
 }
 
 function setAllCategories(on) {
+  beforeOnly = null;
   kindOff.clear();
   if (!on) for (const cat of categories) kindOff.add(cat.key);
   categoriesChanged();
 }
 
-/** Leaves only this category in the route; if it already is the only one, brings them all back. */
+/** Switches a whole section of the menu: off if any of its categories is on, else on. */
+function toggleGroup(group) {
+  beforeOnly = null;
+  const anyOn = group.cats.some((cat) => !kindOff.has(cat.key));
+  for (const cat of group.cats) {
+    if (anyOn) kindOff.add(cat.key);
+    else kindOff.delete(cat.key);
+  }
+  categoriesChanged();
+}
+
+/** Leaves only this category in the route; if it already is the only one, puts back what was on before. */
 function onlyCategory(key) {
-  const alone = !kindOff.has(key) && kindOff.size === categories.length - 1;
-  kindOff.clear();
-  if (!alone) for (const cat of categories) if (cat.key !== key) kindOff.add(cat.key);
+  const one = kindOff.size === categories.length - 1; // a single category is on
+  if (one && !kindOff.has(key)) {
+    // back to what was on before leaving one alone; if that is not known (a reload since), to how a new visitor starts
+    const back = beforeOnly || startOff();
+    kindOff.clear();
+    for (const other of back) kindOff.add(other);
+    beforeOnly = null;
+  } else {
+    if (!one) beforeOnly = [...kindOff];
+    kindOff.clear();
+    for (const cat of categories) if (cat.key !== key) kindOff.add(cat.key);
+  }
   categoriesChanged();
 }
 
@@ -1308,15 +1366,14 @@ function renderStart() {
 
 // ---------- panel ----------
 function renderStats() {
-  let nFound = 0;
-  for (let i = 0; i < S; i++) nFound += found[i];
-  $('stat-found').textContent = t('stats.found', { found: number.format(nFound), total: number.format(S) });
+  const { total: nTotal, done: nFound } = progress();
+  $('stat-found').textContent = t('stats.found', { found: number.format(nFound), total: number.format(nTotal) });
   let wanted = 0; // pending stops in the selected categories
   for (let i = 0; i < S; i++) if (!found[i] && !kindOff.has(stops[i].kind)) wanted++;
   $('stat-rest').textContent = start ? t('stats.inRoute', { n: number.format(order.length) }) : t('stats.wanted', { n: number.format(wanted) });
-  $('progress-bar').style.width = `${S ? (100 * nFound) / S : 0}%`;
+  $('progress-bar').style.width = `${nTotal ? (100 * nFound) / nTotal : 0}%`;
   const bar = $('progress-bar').parentElement;
-  bar.setAttribute('aria-valuemax', S);
+  bar.setAttribute('aria-valuemax', nTotal);
   bar.setAttribute('aria-valuenow', nFound);
   const total = lengths.reduce((a, b) => a + b, 0);
   let text;
@@ -1363,23 +1420,12 @@ function renderActions() {
   const included = categories.filter((cat) => !kindOff.has(cat.key)).length;
   $('cats-all').disabled = included === categories.length;
   $('cats-none').disabled = included === 0;
-  const eye = $('cats-eye');
-  const label = `${t('sec.cats')}: ${t(included ? 'cats.none' : 'cats.all')}`;
-  eye.setAttribute('aria-pressed', String(included > 0));
-  eye.setAttribute('aria-label', label);
-  eye.title = label;
-  let nFound = 0;
-  for (let i = 0; i < S; i++) nFound += found[i];
   $('toggle-found').setAttribute('aria-pressed', String(!hideFound));
-  $('found-count').textContent = number.format(nFound);
+  $('found-count').textContent = number.format(progress().done);
   $('toggle-night').setAttribute('aria-pressed', String(baseMap === 'night'));
 }
 
 function renderCategories() {
-  const box = $('chips');
-  box.replaceChildren();
-  const included = categories.filter((cat) => !kindOff.has(cat.key)).length;
-  sectionHint('cats', included === categories.length ? t('hint.all') : included ? t('hint.some', { n: included, total: categories.length }) : t('hint.none'));
   const done = new Map();
   let any = 0;
   for (let i = 0; i < S; i++) {
@@ -1387,28 +1433,42 @@ function renderCategories() {
     done.set(stops[i].kind, (done.get(stops[i].kind) || 0) + 1);
     any++;
   }
-  for (const cat of categories) {
-    const on = !kindOff.has(cat.key);
-    // the count is the total until something is collected, then "collected/total"
-    const count = any ? `${number.format(done.get(cat.key) || 0)}/${number.format(cat.total)}` : number.format(cat.total);
-    box.append(
-      el(
-        'button',
-        {
-          type: 'button',
-          class: 'cat',
-          'aria-pressed': String(on),
-          onclick: () => toggleCategory(cat.key),
-          oncontextmenu: (event) => {
-            event.preventDefault();
-            onlyCategory(cat.key);
-          },
-        },
-        tile(cat),
-        el('span', { class: 'name', text: cat.label }),
-        el('span', { class: 'count', text: count }),
-      ),
+  for (const group of groups) {
+    const included = group.cats.filter((cat) => !kindOff.has(cat.key)).length;
+    sectionHint(
+      group.key,
+      included === group.cats.length ? t('hint.all') : included ? t('hint.some', { n: included, total: group.cats.length }) : t('hint.none'),
     );
+    const eye = $(`eye-${group.key}`);
+    const label = `${t(`sec.${group.key}`)}: ${t(included ? 'cats.none' : 'cats.all')}`;
+    eye.setAttribute('aria-pressed', String(included > 0));
+    eye.setAttribute('aria-label', label);
+    eye.title = label;
+    const box = $(`cats-${group.key}`);
+    box.replaceChildren();
+    for (const cat of group.cats) {
+      const on = !kindOff.has(cat.key);
+      // the count is the total until something is collected, then "collected/total"
+      const count = any ? `${number.format(done.get(cat.key) || 0)}/${number.format(cat.total)}` : number.format(cat.total);
+      box.append(
+        el(
+          'button',
+          {
+            type: 'button',
+            class: 'cat',
+            'aria-pressed': String(on),
+            onclick: () => toggleCategory(cat.key),
+            oncontextmenu: (event) => {
+              event.preventDefault();
+              onlyCategory(cat.key);
+            },
+          },
+          tile(cat),
+          el('span', { class: 'name', text: cat.label }),
+          el('span', { class: 'count', text: count }),
+        ),
+      );
+    }
   }
 }
 
@@ -1458,12 +1518,15 @@ function renderResults() {
   }
   const all = [];
   for (let i = 0; i < S; i++) if (words.every((word) => haystack[i].includes(word))) all.push(i);
-  // those whose name has the first word come first, then by name
+  // first those of the sections that are switched on (the rest are not on the map), then those whose
+  // name has the first word, then by name
+  const counted = countedKinds();
+  const hidden = (i) => (counted.has(stops[i].kind) ? 0 : 1);
   const inName = (i) => (norm(stops[i].name).includes(words[0]) ? 0 : 1);
-  all.sort((a, b) => inName(a) - inName(b) || stops[a].name.localeCompare(stops[b].name, language(), { numeric: true }));
+  all.sort((a, b) => hidden(a) - hidden(b) || inName(a) - inName(b) || stops[a].name.localeCompare(stops[b].name, language(), { numeric: true }));
   results = all.slice(0, RESULTS);
   activeResult = results.length ? 0 : -1;
-  box.replaceChildren(el('div', { class: 'results-head', text: results.length ? t('sec.cats') : t('search.none') }));
+  box.replaceChildren(el('div', { class: 'results-head', text: results.length ? t('search.results') : t('search.none') }));
   results.forEach((i, k) => {
     const s = stops[i];
     const cat = catByKey.get(s.kind);
@@ -1685,7 +1748,7 @@ function bindPanel() {
   bindSearch();
   $('cats-all').addEventListener('click', () => setAllCategories(true));
   $('cats-none').addEventListener('click', () => setAllCategories(false));
-  $('cats-eye').addEventListener('click', () => setAllCategories(kindOff.size === categories.length));
+  for (const group of groups) $(`eye-${group.key}`).addEventListener('click', () => toggleGroup(group));
   $('toggle-found').addEventListener('click', () => {
     hideFound = !hideFound;
     save();
@@ -1908,6 +1971,7 @@ async function main() {
       key: c.key,
       english: c.name,
       colour: c.colour,
+      section: CONFIG.sections.some((section) => section.key === c.section) ? c.section : CONFIG.sections[0].key,
       icon: CONFIG.ownIcons[c.key] || `${CONFIG.icons}${c.key}.svg`,
       total: totals.get(c.key) || 0,
       get label() {
@@ -1916,6 +1980,13 @@ async function main() {
     }))
     .sort((a, b) => b.total - a.total);
   for (const cat of categories) catByKey.set(cat.key, cat);
+  groups = CONFIG.sections.map((section) => ({ ...section, cats: categories.filter((cat) => cat.section === section.key) }));
+  for (const group of groups) {
+    // a section the data has nothing for is not shown, nor is its button in the rail
+    document.querySelector(`.sec[data-sec="${group.key}"]`).hidden = !group.cats.length;
+    $('rail').querySelector(`[data-go="${group.key}"]`).hidden = !group.cats.length;
+  }
+  for (const key of startOff()) kindOff.add(key); // until a saved state says otherwise
   haystack = stops.map((s) => {
     const cat = catByKey.get(s.kind);
     // both names of the category, so a search works whatever language the page is in

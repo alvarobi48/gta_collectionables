@@ -8,7 +8,11 @@ Mapa de Leonida con los coleccionables de [Open GTA 6 Map](https://github.com/fb
 ruta rápida para recogerlos. Eliges qué buscar, fijas dónde empiezas y la página calcula el recorrido por
 carretera; al marcar uno como conseguido, la ruta se recalcula. La ruta es una buena aproximación, no la
 óptima demostrada, y cubre lo que hay en ese mapa, que puede no ser todo lo que hay en el juego. El
-progreso se guarda en el navegador de cada persona, sin cuenta. La web está en español y en inglés (se
+progreso se guarda en el navegador de cada persona, sin cuenta. Además de los coleccionables, el menú tiene
+las secciones «Atracos» (bancos, cajeros, cajas fuertes, tiendas, joyerías, casas de empeño), «Bandas» y
+«Drogas» (los laboratorios Kitty Litter), con los puntos que Open GTA 6 Map tiene de cada cosa. Empiezan
+apagadas: con el ojo de su cabecera se enseñan en el mapa y entran en la ruta. Qué categorías van en cada
+sección se decide en `tools/build_graph.py` (`SECTIONS`). La web está en español y en inglés (se
 elige al pie del menú; por defecto, el idioma del navegador).
 
 Para no perder el progreso o llevarlo a otro dispositivo, en «Opciones» hay «Exportar progreso» (un

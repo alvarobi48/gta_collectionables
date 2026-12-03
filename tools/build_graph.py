@@ -2,7 +2,8 @@
 """Builds the routing data the web page loads, from the Open GTA 6 Map data in public/upstream/.
 
 Writes to public/generated/ (or $OUT_DIR):
-  stops.json  the collectibles on the route (order = row/column order of dist.bin) + categories + build info
+  stops.json  the points on the route: collectibles, heists, gangs... (order = row/column order of dist.bin)
+              + their categories, each with the section of the menu it goes under + build info
               (build.id ties the three files together; graph.json repeats it)
   graph.json  the routable network: road junction graph plus off-road / water links
   dist.bin    travel time between every pair of stops: the half of the S x S matrix above the diagonal,
@@ -62,7 +63,17 @@ DIST_UNIT_SECONDS = 0.1  # resolution of the times stored in dist.bin (16 bits: 
 SEC_PER_UNIT = [METRES_PER_UNIT / (v / 3.6) for v in SPEED_KMH]  # seconds to travel one map unit
 
 # ---- parameters (map units; the map is 1024 units square) ----
-GROUPS = ("Collectibles",)  # category groups from categories.json that become route stops
+# What goes on the map: the sections of the page's menu, in order, and the upstream categories each
+# one holds. Only locations of these categories become stops. "*Group" stands for every category that
+# categories.json puts in that group.
+SECTIONS = {
+    "collectibles": ["*Collectibles"],
+    "heists": ["bank", "payday", "safe", "smash", "store", "towatm", "fence"],
+    "gangs": ["gang"],
+    "drugs": ["lab"],
+}
+# Types of the upstream catch-all category "other" that get a category of their own here.
+OWN_KINDS = {"Kitty Litter Lab": {"key": "lab", "name": "Kitty Litter labs", "colour": "#b388ff"}}
 STEP = 0.1          # spacing of the densified road vertices
 MERGE_R = 0.2       # road lines closer than this are linked (crossings, touching lanes)
 RUNG_EVERY = 10     # ...but only once per this many vertices along a pair of parallel lines
@@ -163,9 +174,18 @@ def main():
     t0 = time.time()
     report = {}
     categories = load("categories.json")
-    group_of = {k["key"]: k["group"] for k in categories["kinds"]}
-    locations = load("locations.json")
-    stops = [l for l in locations if group_of.get(l["kind"]) in GROUPS]
+    all_kinds = list(categories["kinds"]) + list(OWN_KINDS.values())
+    section_of = {}  # category key -> section of the menu
+    for section, members in SECTIONS.items():
+        for member in members:
+            keys = [k["key"] for k in categories["kinds"] if k.get("group") == member[1:]] if member.startswith("*") else [member]
+            for key in keys:
+                section_of.setdefault(key, section)
+    locations = [
+        {**l, "kind": OWN_KINDS[l.get("type")]["key"]} if l["kind"] == "other" and l.get("type") in OWN_KINDS else l
+        for l in load("locations.json")
+    ]
+    stops = [l for l in locations if l["kind"] in section_of]
     S = len(stops)
     stop_xy = np.array([[l["x"], l["y"]] for l in stops], float)
     slower = lambda a, b: a if SPEED_KMH[a] <= SPEED_KMH[b] else b  # noqa: E731
@@ -415,10 +435,10 @@ def main():
     build_id = time.strftime("%Y%m%d%H%M%S", time.gmtime()) + "-" + str(source.get("commit", ""))[:7]
     stops_json = {
         "source": source,
-        "build": {"id": build_id, "groups": list(GROUPS), **model, "report": report},
+        "build": {"id": build_id, "sections": list(SECTIONS), **model, "report": report},
         "categories": [
-            {"key": k["key"], "name": k["name"], "colour": k["colour"]}
-            for k in categories["kinds"]
+            {"key": k["key"], "name": k["name"], "colour": k["colour"], "section": section_of[k["key"]]}
+            for k in all_kinds
             if k["key"] in used
         ],
         "stops": [

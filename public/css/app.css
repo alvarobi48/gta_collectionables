@@ -839,7 +839,7 @@ mark {
 }
 
 /* rows reach the edges of the column; text sits in from them */
-[data-sec='cats'] .sec-body,
+.sec.group .sec-body,
 [data-sec='list'] .sec-body {
   padding-inline: 0;
 }

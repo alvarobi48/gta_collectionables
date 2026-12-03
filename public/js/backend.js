@@ -159,7 +159,10 @@ export async function signOut() {
 
 const publicUrl = (path) => client.storage.from('photos').getPublicUrl(path).data.publicUrl;
 
-/** Map of item id -> { id, path, url } for the approved photos (the newest one per item). Empty on failure. */
+/**
+ * Map of item id -> [{ id, path, url }, …] for the approved photos, the newest first: a collectible
+ * can have several. Empty on failure.
+ */
 export async function approvedPhotos() {
   const photos = new Map();
   if (!client) return photos;
@@ -170,11 +173,14 @@ export async function approvedPhotos() {
           .from('photos')
           .select('id, item_id, public_path')
           .eq('status', 'approved')
-          .order('approved_at', { ascending: true })
-          .order('id', { ascending: true })
+          .order('approved_at', { ascending: false })
+          .order('id', { ascending: false })
           .range(from, from + PAGE - 1),
       );
-      for (const row of rows) photos.set(row.item_id, { id: row.id, path: row.public_path, url: publicUrl(row.public_path) });
+      for (const row of rows) {
+        if (!photos.has(row.item_id)) photos.set(row.item_id, []);
+        photos.get(row.item_id).push({ id: row.id, path: row.public_path, url: publicUrl(row.public_path) });
+      }
       if (rows.length < PAGE) break;
     }
   } catch {

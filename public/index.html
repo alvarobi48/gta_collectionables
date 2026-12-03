@@ -35,151 +35,213 @@
   </head>
   <body>
     <div id="app">
-      <aside id="panel" aria-label="Coleccionables y ruta" data-i18n-attrs="aria-label=panel.label">
-        <!-- Phones only (see "phone layout" in app.css): the panel is a sheet over the map. This bar is
-             its grip and, while the sheet is down, all that shows: progress and the next stop. -->
-        <div class="sheet-bar">
-          <button type="button" class="sheet-handle" id="sheet-handle" aria-expanded="false">
-            <span class="sheet-sum"><strong id="sheet-found"></strong><span class="dim" id="sheet-time"></span></span>
-            <span class="sr-only" id="sheet-label">Abrir el panel</span>
-          </button>
-          <div class="sheet-peek" id="sheet-peek"></div>
-        </div>
-        <header class="head">
-          <div class="title">
-            <div class="title-text">
-              <h1 data-i18n="app.name">Ruta de coleccionables</h1>
-              <span class="tag">GTA VI · Leonida</span>
-            </div>
-            <button type="button" class="account" id="account-open" hidden></button>
-          </div>
-          <div class="progress" role="progressbar" aria-label="Coleccionables conseguidos" data-i18n-attrs="aria-label=progress.label" aria-valuemin="0">
-            <div class="progress-bar" id="progress-bar"></div>
-          </div>
-          <p class="stats"><strong id="stat-found">–</strong> <span id="stat-rest"></span></p>
-          <p class="stats dim" id="stat-distance" data-i18n="loading">Cargando datos…</p>
-        </header>
-
-        <!-- Texts: the Spanish here is what shows before the scripts run; js/i18n.js then fills every
-             data-i18n / data-i18n-attrs element in the visitor's language. -->
-        <!-- Each section folds from its header; main.js (bindSections) remembers which ones are folded. -->
-        <section class="sec" data-sec="cats">
-          <h2 class="sec-head">
-            <button type="button" aria-expanded="true" aria-controls="sec-cats">
-              <span class="sec-title" data-i18n="sec.cats">1 · Qué quieres buscar</span>
-              <span class="sec-hint" id="hint-cats"></span>
-            </button>
-          </h2>
-          <div class="sec-body" id="sec-cats">
-            <div class="chips" id="chips"></div>
-          </div>
-        </section>
-
-        <section class="sec" data-sec="start">
-          <h2 class="sec-head">
-            <button type="button" aria-expanded="true" aria-controls="sec-start">
-              <span class="sec-title" data-i18n="sec.start">2 · Desde dónde sales</span>
-              <span class="sec-hint" id="hint-start"></span>
-            </button>
-          </h2>
-          <div class="sec-body" id="sec-start">
-            <div class="buttons">
-              <button type="button" class="primary" id="start-set" data-i18n="start.set">Fijar punto de inicio</button>
-              <button type="button" id="start-clear" data-i18n="start.clear" hidden>Quitar</button>
-            </div>
-            <p class="dim start-line" id="start-text"></p>
-          </div>
-        </section>
-
-        <section class="sec next" data-sec="next" id="next" hidden>
-          <h2 class="sec-head">
-            <button type="button" aria-expanded="true" aria-controls="sec-next">
-              <span class="sec-title" data-i18n="sec.next">Siguiente parada</span>
-              <span class="sec-hint" id="hint-next"></span>
-            </button>
-          </h2>
-          <div class="sec-body" id="sec-next">
-            <div class="next-row">
-              <span class="dot" id="next-dot"></span>
-              <div class="next-text">
-                <strong id="next-name"></strong>
-                <span class="dim" id="next-meta"></span>
-              </div>
-            </div>
-            <div class="buttons">
-              <button type="button" class="primary" id="next-done" data-i18n="next.done">✓ Conseguido</button>
-              <button type="button" id="next-show" data-i18n="next.show">Ver en el mapa</button>
-            </div>
-          </div>
-        </section>
-
-        <section class="sec grow" data-sec="list">
-          <h2 class="sec-head">
-            <button type="button" aria-expanded="true" aria-controls="sec-list">
-              <span class="sec-title" data-i18n="sec.list">Lista</span>
-              <span class="sec-hint" id="hint-list"></span>
-            </button>
-          </h2>
-          <div class="sec-body" id="sec-list">
-            <div class="filters">
-              <div class="search">
-                <input id="search" type="search" placeholder="Buscar por nombre, tipo o zona…  ( / )" autocomplete="off" spellcheck="false" aria-label="Buscar coleccionables" data-i18n-attrs="placeholder=search.placeholder,aria-label=search.label" />
-              </div>
-              <div class="tabs" role="group" aria-label="Qué mostrar en la lista" data-i18n-attrs="aria-label=tabs.label">
-                <button type="button" data-show="pending" aria-pressed="true" data-i18n="tab.pending">Pendientes</button>
-                <button type="button" data-show="found" aria-pressed="false" data-i18n="tab.found">Conseguidos</button>
-                <button type="button" data-show="all" aria-pressed="false" data-i18n="tab.all">Todos</button>
-              </div>
-            </div>
-            <p class="list-info dim" id="list-info"></p>
-            <ol class="list" id="list"></ol>
-          </div>
-        </section>
-
-        <footer class="foot">
-          <section class="sec collapsed" data-sec="options">
-            <h2 class="sec-head">
-              <button type="button" aria-expanded="false" aria-controls="sec-options">
-                <span class="sec-title" data-i18n="sec.options">Opciones</span>
-                <span class="sec-hint" id="hint-options"></span>
+      <!-- The menu lies over the left edge of the map and slides out of the way; its tab stays at the
+           edge (main.js: setMenu). "boot" keeps it from sliding while the page starts: see app.css. -->
+      <aside id="menu" class="menu boot" aria-label="Coleccionables y ruta" data-i18n-attrs="aria-label=panel.label">
+        <button type="button" class="menu-tab" id="menu-tab" aria-expanded="true" aria-controls="panel">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z" /><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12" /><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" /></svg>
+          <span data-i18n="menu.tab">Menú</span>
+        </button>
+        <div class="panel" id="panel">
+          <header class="head">
+            <h1><span class="sunset" data-i18n="app.nameAccent">Ruta</span> <span data-i18n="app.nameRest">de coleccionables</span></h1>
+            <div class="head-tools">
+              <button type="button" class="account" id="account-open" hidden></button>
+              <button type="button" class="icon-btn" id="help-open" aria-label="Ayuda" title="Ayuda" data-i18n-attrs="aria-label=help.title,title=help.title">
+                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" /><path d="M12 17h.01" /></svg>
               </button>
-            </h2>
-            <div class="sec-body" id="sec-options">
-              <div class="options">
-                <label><input type="checkbox" id="opt-follow" /> <span data-i18n="opt.follow">El inicio se mueve al último que marco</span></label>
-                <label><input type="checkbox" id="opt-hide" /> <span data-i18n="opt.hide">Ocultar los conseguidos en el mapa</span></label>
-                <label class="pick"><span data-i18n="opt.language">Idioma</span> <select id="opt-lang"></select></label>
-                <div class="buttons">
-                  <button type="button" id="opt-style"></button>
-                  <button type="button" class="danger" id="opt-reset" data-i18n="opt.reset">Borrar progreso</button>
+              <button type="button" class="icon-btn" id="menu-close" aria-label="Cerrar el menú" title="Cerrar el menú" data-i18n-attrs="aria-label=menu.close,title=menu.close">
+                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>
+              </button>
+            </div>
+          </header>
+
+          <!-- Texts: the Spanish here is what shows before the scripts run; js/i18n.js then fills every
+               data-i18n / data-i18n-attrs element in the visitor's language. -->
+          <div class="searchbox">
+            <div class="search">
+              <svg class="ico search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></svg>
+              <input id="search" type="search" placeholder="Buscar…" autocomplete="off" spellcheck="false" enterkeyhint="search" role="combobox" aria-expanded="false" aria-controls="search-results" aria-autocomplete="list" aria-label="Buscar coleccionables" data-i18n-attrs="placeholder=search.placeholder,aria-label=search.label" />
+              <button type="button" class="search-clear" id="search-clear" aria-label="Borrar la búsqueda" data-i18n-attrs="aria-label=search.clear" hidden>
+                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>
+              </button>
+              <div class="results" id="search-results" role="listbox" aria-label="Buscar coleccionables" data-i18n-attrs="aria-label=search.label" hidden></div>
+            </div>
+          </div>
+
+          <div class="actions">
+            <div class="pair">
+              <button type="button" id="cats-all" data-i18n="cats.all">Mostrar todo</button>
+              <button type="button" id="cats-none" data-i18n="cats.none">Ocultar todo</button>
+            </div>
+            <div class="pair switches">
+              <button type="button" class="toggle" id="toggle-found" aria-pressed="true">
+                <i class="check"></i><span class="toggle-label" data-i18n="toggle.found">Conseguidos</span><span class="count" id="found-count"></span>
+              </button>
+              <button type="button" class="toggle" id="toggle-night" aria-pressed="false">
+                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" /></svg><span class="toggle-label" data-i18n="basemap.night">Noche</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="body">
+            <nav class="rail" id="rail" aria-label="Secciones" data-i18n-attrs="aria-label=rail.label">
+            <button type="button" data-go="start" aria-label="Ruta" title="Ruta" data-i18n-attrs="aria-label=sec.start,title=sec.start">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="19" r="3" /><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15" /><circle cx="18" cy="5" r="3" /></svg>
+            </button>
+            <button type="button" data-go="next" aria-label="Siguiente parada" title="Siguiente parada" data-i18n-attrs="aria-label=sec.next,title=sec.next" hidden>
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0" /><circle cx="12" cy="10" r="3" /></svg>
+            </button>
+            <button type="button" data-go="cats" aria-label="Coleccionables" title="Coleccionables" data-i18n-attrs="aria-label=sec.cats,title=sec.cats">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12l4 6-10 13L2 9Z" /><path d="M11 3 8 9l4 13 4-13-3-6" /><path d="M2 9h20" /></svg>
+            </button>
+            <button type="button" data-go="list" aria-label="Lista" title="Lista" data-i18n-attrs="aria-label=sec.list,title=sec.list">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h.01" /><path d="M3 18h.01" /><path d="M3 6h.01" /><path d="M8 12h13" /><path d="M8 18h13" /><path d="M8 6h13" /></svg>
+            </button>
+            <button type="button" data-go="options" aria-label="Opciones" title="Opciones" data-i18n-attrs="aria-label=sec.options,title=sec.options">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 4h-7" /><path d="M10 4H3" /><path d="M21 12h-9" /><path d="M8 12H3" /><path d="M21 20h-5" /><path d="M12 20H3" /><path d="M14 2v4" /><path d="M8 10v4" /><path d="M16 18v4" /></svg>
+            </button>
+            </nav>
+
+            <!-- Each section folds from its header; main.js (bindSections) remembers which ones are folded. -->
+            <div class="scroll" id="scroll">
+            <section class="sec" data-sec="start">
+              <div class="sec-head">
+                <h2>
+                  <button type="button" class="fold" aria-expanded="true" aria-controls="sec-start">
+                    <svg class="ico chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+                    <span class="sec-title" data-i18n="sec.start">Ruta</span>
+                    <span class="sec-hint" id="hint-start"></span>
+                  </button>
+                </h2>
+              </div>
+              <div class="sec-body" id="sec-start">
+                <div class="progress" role="progressbar" aria-label="Coleccionables conseguidos" data-i18n-attrs="aria-label=progress.label" aria-valuemin="0">
+                  <div class="progress-bar" id="progress-bar"></div>
+                </div>
+                <p class="stats"><strong id="stat-found">–</strong> <span class="dim" id="stat-rest"></span></p>
+                <p class="stats dim" id="stat-distance" data-i18n="loading">Cargando datos…</p>
+                <div class="buttons start-buttons">
+                  <button type="button" class="cta" id="start-set" data-i18n="start.set">Fijar punto de inicio</button>
+                  <button type="button" id="start-clear" data-i18n="start.clear" hidden>Quitar</button>
+                </div>
+                <p class="dim start-line" id="start-text"></p>
+              </div>
+            </section>
+
+            <section class="sec next" data-sec="next" id="next" hidden>
+              <div class="sec-head">
+                <h2>
+                  <button type="button" class="fold" aria-expanded="true" aria-controls="sec-next">
+                    <svg class="ico chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+                    <span class="sec-title" data-i18n="sec.next">Siguiente parada</span>
+                    <span class="sec-hint" id="hint-next"></span>
+                  </button>
+                </h2>
+              </div>
+              <div class="sec-body" id="sec-next">
+                <div class="next-row">
+                  <span class="tile" id="next-icon"><i></i></span>
+                  <div class="next-text">
+                    <strong id="next-name"></strong>
+                    <span class="dim" id="next-meta"></span>
+                  </div>
                 </div>
                 <div class="buttons">
-                  <button type="button" id="opt-export" data-i18n="opt.export">Exportar progreso</button>
-                  <button type="button" id="opt-import" data-i18n="opt.import">Importar progreso</button>
-                  <button type="button" id="opt-share" data-i18n="opt.share">Copiar enlace con mi progreso</button>
-                  <input type="file" id="import-file" accept="application/json,.json" hidden />
+                  <button type="button" class="primary" id="next-done" data-i18n="next.done">✓ Conseguido</button>
+                  <button type="button" id="next-show" data-i18n="next.show">Ver en el mapa</button>
                 </div>
-                <p class="dim help" id="speeds"></p>
-                <p class="dim help" id="photos-info"></p>
-                <p class="dim help" id="opt-help">
+              </div>
+            </section>
+
+            <section class="sec" data-sec="cats">
+              <div class="sec-head">
+                <h2>
+                  <button type="button" class="fold" aria-expanded="true" aria-controls="sec-cats">
+                    <svg class="ico chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+                    <span class="sec-title" data-i18n="sec.cats">Coleccionables</span>
+                    <span class="sec-hint" id="hint-cats"></span>
+                  </button>
+                </h2>
+                <button type="button" class="eye" id="cats-eye" aria-pressed="true">
+                  <svg class="ico on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" /><circle cx="12" cy="12" r="3" /></svg>
+                  <svg class="ico off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49" /><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242" /><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143" /><path d="m2 2 20 20" /></svg>
+                </button>
+              </div>
+              <div class="sec-body" id="sec-cats">
+                <div class="cats" id="chips"></div>
+              </div>
+            </section>
+
+            <section class="sec" data-sec="list">
+              <div class="sec-head">
+                <h2>
+                  <button type="button" class="fold" aria-expanded="true" aria-controls="sec-list">
+                    <svg class="ico chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+                    <span class="sec-title" data-i18n="sec.list">Lista</span>
+                    <span class="sec-hint" id="hint-list"></span>
+                  </button>
+                </h2>
+              </div>
+              <div class="sec-body" id="sec-list">
+                <div class="tabs" role="group" aria-label="Qué mostrar en la lista" data-i18n-attrs="aria-label=tabs.label">
+                  <button type="button" data-show="pending" aria-pressed="true" data-i18n="tab.pending">Pendientes</button>
+                  <button type="button" data-show="found" aria-pressed="false" data-i18n="tab.found">Conseguidos</button>
+                  <button type="button" data-show="all" aria-pressed="false" data-i18n="tab.all">Todos</button>
+                </div>
+                <p class="list-info dim" id="list-info"></p>
+                <ol class="list" id="list"></ol>
+              </div>
+            </section>
+
+            <section class="sec collapsed" data-sec="options">
+              <div class="sec-head">
+                <h2>
+                  <button type="button" class="fold" aria-expanded="false" aria-controls="sec-options">
+                    <svg class="ico chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+                    <span class="sec-title" data-i18n="sec.options">Opciones</span>
+                    <span class="sec-hint" id="hint-options"></span>
+                  </button>
+                </h2>
+              </div>
+              <div class="sec-body" id="sec-options">
+                <div class="options">
+                  <label><input type="checkbox" id="opt-follow" /> <span data-i18n="opt.follow">El inicio se mueve al último que marco</span></label>
+                  <div class="buttons">
+                    <button type="button" id="opt-export" data-i18n="opt.export">Exportar progreso</button>
+                    <button type="button" id="opt-import" data-i18n="opt.import">Importar progreso</button>
+                    <button type="button" id="opt-share" data-i18n="opt.share">Copiar enlace con mi progreso</button>
+                    <button type="button" class="danger" id="opt-reset" data-i18n="opt.reset">Borrar progreso</button>
+                    <input type="file" id="import-file" accept="application/json,.json" hidden />
+                  </div>
+                  <p class="dim help" id="speeds"></p>
+                  <p class="dim help" id="photos-info"></p>
+                </div>
+              </div>
+            </section>
+
+              <footer class="foot">
+                <p class="tip dim" id="opt-help">
                   Clic en un punto: ficha y botón de conseguido. Clic derecho en un punto: marcar o desmarcar al
                   instante. Clic derecho en el mapa: empezar la ruta ahí.
                 </p>
-              </div>
+                <p class="credit dim" id="credit"></p>
+                <div class="foot-row">
+                  <button type="button" class="link quiet" id="about-open" data-i18n="about.title">Acerca de</button>
+                  <label class="lang">
+                    <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" /><path d="M2 12h20" /></svg>
+                    <select id="opt-lang" aria-label="Idioma" data-i18n-attrs="aria-label=opt.language"></select>
+                  </label>
+                </div>
+              </footer>
             </div>
-          </section>
-          <p class="credit dim" id="credit"></p>
-          <p class="credit"><button type="button" class="link" id="about-open" data-i18n="about.open">Acerca de y privacidad</button></p>
-        </footer>
+          </div>
+        </div>
       </aside>
 
       <main id="map" aria-label="Mapa de Leonida" data-i18n-attrs="aria-label=map.label"></main>
-      <button type="button" class="map-button" id="sheet-search" aria-label="Buscar coleccionables" data-i18n-attrs="aria-label=search.label">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-          <circle cx="11" cy="11" r="7" />
-          <path d="m20 20-3.5-3.5" />
-        </svg>
-      </button>
+      <!-- While the menu is closed: the next stop, or the button to set the start (main.js: renderBar). -->
+      <div id="bar"></div>
       <div id="pick-banner" role="status" hidden>
         <span id="pick-text">Haz clic en el mapa o en un coleccionable para fijar el inicio</span>
         <button type="button" class="link" id="pick-cancel" data-i18n="cancel">Cancelar</button>
@@ -187,6 +249,7 @@
       <div id="legend" hidden></div>
       <div id="toast" role="status" hidden></div>
       <div id="fatal" hidden></div>
+      <dialog id="help-dialog" class="dialog" aria-label="Ayuda" data-i18n-attrs="aria-label=help.title"></dialog>
       <dialog id="account-dialog" class="dialog" aria-label="Cuenta" data-i18n-attrs="aria-label=dialog.account"></dialog>
       <dialog id="about-dialog" class="dialog" aria-label="Acerca de" data-i18n-attrs="aria-label=about.title"></dialog>
       <dialog id="progress-dialog" class="dialog" aria-label="Cargar progreso" data-i18n-attrs="aria-label=progress.title"></dialog>

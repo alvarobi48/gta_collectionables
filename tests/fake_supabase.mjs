@@ -174,8 +174,10 @@ ${link('nobody', 'Cancelar (volver sin entrar)')}`;
       const status = (url.searchParams.get('status') || '').replace(/^eq\./, '');
       let rows = photos.filter((p) => p.status === 'approved' || isAdmin(user) || (user && p.uploader === user.id));
       if (status) rows = rows.filter((p) => p.status === status);
-      const key = /created_at/.test(url.searchParams.get('order') || '') ? 'created_at' : 'approved_at';
-      rows = [...rows].sort((a, b) => String(a[key]).localeCompare(String(b[key])));
+      const order = url.searchParams.get('order') || '';
+      const key = /created_at/.test(order) ? 'created_at' : 'approved_at';
+      const way = order.startsWith(`${key}.desc`) ? -1 : 1; // order=approved_at.desc,id.desc
+      rows = [...rows].sort((a, b) => way * String(a[key]).localeCompare(String(b[key])));
       const offset = Number(url.searchParams.get('offset') || 0);
       const limit = Number(url.searchParams.get('limit') || rows.length);
       return send(res, 200, rows.slice(offset, offset + limit));

@@ -9,7 +9,8 @@ export const CONFIG = {
   kmPerMapUnit: 0.032,
   // Base maps. Each is a stack of tile layers ({z}/{z},{y},{x} naming from Open GTA 6 Map).
   // To use another map image, add an entry here; it must share the 1024-unit coordinate system.
-  // Its display name is the text 'basemap.<key>' in i18n.js.
+  // Its display name is the text 'basemap.<key>' in i18n.js. The menu's "Noche" switch goes between
+  // 'day' and 'night'.
   baseMaps: {
     day: {
       water: '#045990',
@@ -38,6 +39,18 @@ export const CONFIG = {
   ],
   // Where each stop's screenshot lives (path from stops.json is relative to this).
   screenshots: 'upstream/',
+  // The pictogram of a category is <key>.svg in this folder of the upstream map, unless it is named
+  // in ownIcons (the upstream map draws those categories with an emoji and has no file for them).
+  icons: 'upstream/icons/',
+  ownIcons: { streetart: 'icons/streetart.svg' },
+  // On the map, and beside its name, a collectible is the pin the upstream map draws its type with:
+  // <name>.webp in this folder, which also lists them (index.json). The pin of a type is its name in
+  // lower case with hyphens ("Standout vehicle" -> standout-vehicle), unless pinOfType says otherwise;
+  // a type with no pin takes its category's (pinOfKind). A category with none at all gets a pin drawn
+  // by the page: the same shape, in the category's colour, with its pictogram.
+  pins: 'upstream/icons/pins/',
+  pinOfType: { 'Message in a bottle': 'message-bottle', '1010 mural': 'mural', 'Unique playlist': 'playlist' },
+  pinOfKind: { card: 'collectible-card', magazine: 'magazine', package: 'hidden-package', vehicle: 'standout-vehicle', waink: 'waink-landmark' },
   // Optional accounts and photo submissions (see README: "Cuentas y fotos"). Leave both empty to keep
   // them off. These two values are public by design: what a visitor may do is decided by the rules
   // in supabase/schema.sql, not by keeping them secret.
@@ -52,7 +65,7 @@ export const CONFIG = {
   // Items without a screenshot get a link that searches the web for one; %s is the query.
   imageSearch: 'https://www.google.com/search?udm=2&q=%s',
   solveBudgetMs: { fresh: 3000, repair: 700 },
-  listPage: 150,
+  listPage: 60, // rows the list shows at first, and adds with each "show more"
   upcomingBadges: 12,
   storageKey: 'gta6-ruta-v1',
 };

@@ -12,19 +12,42 @@ const TOUCH = window.matchMedia('(pointer: coarse)').matches;
 
 let on = false;
 let waiting = 0; // admin: photos waiting for review
-let photos = new Map(); // item id -> { id, path, url } (approved photos)
+let photos = new Map(); // item id -> [{ id, path, url }, …] (approved photos, the newest first)
 let hooks = {
   toast: () => {},
   itemName: (id) => id, // display name of a collectible
   showItem: () => {}, // centre the map on a collectible and open its popup
-  onPhotosChanged: () => {}, // (itemId?) the approved photos changed
+  onPhotosChanged: () => {}, // (itemId?, photo?) the approved photos changed; `photo` is the one just added
   onAccount: () => {}, // (user id or null) somebody signed in or out
   syncNote: () => '', // one line for the account screen about the state of the progress sync
 };
 const previews = []; // object URLs to release when the review screen closes
 
-/** The approved community photo of an item, or null. */
-export const communityPhoto = (itemId) => photos.get(itemId) || null;
+/** The approved community photos of an item, the newest first ([] when it has none). */
+export const communityPhotos = (itemId) => photos.get(itemId) || [];
+
+/** Whether the person at the screen may take published photos down (an admin). */
+export const canRemovePhotos = () => on && backend.isAdmin();
+
+function addPhoto(itemId, photo) {
+  photos.set(itemId, [photo, ...communityPhotos(itemId)]);
+  hooks.onPhotosChanged(itemId, photo);
+}
+
+/** Admin: takes one published photo down, after asking. */
+export async function removeCommunityPhoto(itemId, photo) {
+  if (!window.confirm(t('photo.removeConfirm'))) return;
+  try {
+    await backend.removePhoto(photo);
+    const rest = communityPhotos(itemId).filter((other) => other.id !== photo.id);
+    if (rest.length) photos.set(itemId, rest);
+    else photos.delete(itemId);
+    hooks.toast(t('photo.removed'));
+    hooks.onPhotosChanged(itemId);
+  } catch (error) {
+    hooks.toast(error.message);
+  }
+}
 
 /** Whether accounts and community photos are switched on (a backend is configured and reachable). */
 export const communityOn = () => on;
@@ -225,7 +248,8 @@ async function copyAddress() {
 // the language, a sync), so everything that must outlive it lives outside: two file inputs that are
 // always in the page, and one dialog for the camera, the preview and the sending.
 
-/** Nodes to add to the popup of an item: the buttons to send a photo, or an invitation to sign in. */
+/** Nodes to add to the popup of an item: the buttons to send a photo, or an invitation to sign in.
+ * (An admin's button to take a published photo down sits on the photo itself: see main.js.) */
 export function popupExtras(itemId) {
   if (!on) return [];
   // Until sending photos is open to everyone (CONFIG.photoSubmissions), only admins see it.
@@ -246,33 +270,7 @@ export function popupExtras(itemId) {
       buttons.append(el('button', { type: 'button', text: t('photo.webcam'), onclick: () => openCamera(itemId) }));
     }
   }
-  const nodes = [buttons, el('p', { class: 'own dim', text: t('photo.rules') })];
-  const photo = photos.get(itemId);
-  if (photo && backend.isAdmin()) {
-    nodes.push(
-      el(
-        'p',
-        { class: 'own dim' },
-        el('button', {
-          type: 'button',
-          class: 'link danger',
-          text: t('photo.remove'),
-          onclick: async () => {
-            if (!window.confirm(t('photo.removeConfirm'))) return;
-            try {
-              await backend.removePhoto(photo);
-              photos.delete(itemId);
-              hooks.toast(t('photo.removed'));
-              hooks.onPhotosChanged(itemId);
-            } catch (error) {
-              hooks.toast(error.message);
-            }
-          },
-        }),
-      ),
-    );
-  }
-  return nodes;
+  return [buttons, el('p', { class: 'own dim', text: t('photo.rules') })];
 }
 
 // Which item the next photo from a file input is for. A phone may reload the page while its camera
@@ -402,9 +400,8 @@ async function reviewPhoto(itemId, source, again) {
       const result = await backend.submitPhoto(itemId, blob);
       dialog.close();
       if (result.status === 'approved') {
-        photos.set(itemId, result.photo);
         hooks.toast(t('photo.published'));
-        hooks.onPhotosChanged(itemId);
+        addPhoto(itemId, result.photo);
       } else {
         hooks.toast(t('photo.sent'));
       }
@@ -615,8 +612,7 @@ async function openReview() {
     };
     approve.addEventListener('click', () =>
       settle(async () => {
-        photos.set(row.item_id, await backend.approvePhoto(row));
-        hooks.onPhotosChanged(row.item_id);
+        addPhoto(row.item_id, await backend.approvePhoto(row));
       }, t('review.approved')),
     );
     reject.addEventListener('click', () => {

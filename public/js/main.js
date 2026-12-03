@@ -1,8 +1,20 @@
 // Page logic: map, markers, panel, persistence. The route itself is computed in worker.js.
 // All text that comes from the data files is inserted with textContent, never as HTML.
-import { accountId, bindCommunityDialogs, communityOn, communityPhoto, initCommunity, popupExtras, pushProgress, refreshCommunity } from './community.js';
+import {
+  accountId,
+  bindCommunityDialogs,
+  canRemovePhotos,
+  communityOn,
+  communityPhotos,
+  initCommunity,
+  popupExtras,
+  pushProgress,
+  refreshCommunity,
+  removeCommunityPhoto,
+} from './community.js';
 import { CATEGORY_NAMES, CONFIG } from './config.js';
 import { $, el } from './dom.js';
+import { icon } from './icons.js';
 import { decodeIds, encodeIds } from './share.js';
 import { MARK_ID, mergeMarks, readMarks } from './sync.js';
 import { LANGUAGES, language, locale, pickLanguage, setLanguage, t, translatePage } from './i18n.js';
@@ -11,7 +23,7 @@ const L = window.L;
 let number = new Intl.NumberFormat(locale()); // replaced when the language changes
 // Hints about the project folder only make sense to the owner running the page on their own machine.
 const LOCAL = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
-// Phones (same breakpoint as the "phone layout" in app.css): the panel is a bottom sheet over the map.
+// Phones (same breakpoint as the "phone layout" in app.css): the menu starts closed, and closes to show the map.
 const PHONE = window.matchMedia('(max-width: 760px)');
 // A finger has no right button: the same actions are a long press, and the hints say so.
 const TOUCH = window.matchMedia('(pointer: coarse)').matches;
@@ -42,7 +54,7 @@ let follow = true;
 let hideFound = false;
 let baseMap = 'day';
 let show = 'pending';
-let query = '';
+let query = ''; // what is typed in the search box
 let listLimit = CONFIG.listPage;
 
 let order = []; // stop indices in visiting order
@@ -55,6 +67,11 @@ let solving = false;
 let req = 0;
 let haystack = [];
 let popupItem = null; // id of the collectible whose popup is open
+let card = null; // that popup
+// Which photo of the open card the person went to with the arrows (none yet: the first one is shown).
+// The card is rebuilt whenever something changes under it (a mark, the language, a sync, photos that
+// arrive) and must come back on that same photo.
+let shown = { item: null, src: '', at: 0 };
 const ownPhotos = new Map(); // stop id -> file name in public/photos/ (the owner's own captures)
 
 let map;
@@ -115,124 +132,127 @@ const sectionHint = (name, text) => {
   $(`hint-${name}`).textContent = text;
 };
 
-// ---------- phone layout: the panel as a bottom sheet ----------
-// The sheet is the whole panel pushed down until only its bar shows ("peek"); raised ("open") it shows
-// everything. It follows the finger while its grip is dragged and slides to the nearer end on release.
-// On a wide screen none of this is visible and the panel is the usual side column.
-const SHEET_SLIDE_MS = 320; // a little longer than the transition in app.css
-let sheetOpen = false;
-let sheetTimer = 0;
+// ---------- the menu: a panel over the left edge of the map ----------
+// Open, it covers a strip of the map; closed, only its tab shows at the edge and a small bar over the
+// map keeps the next stop at hand. A wide screen remembers how it was left; a phone always starts
+// with it closed, since the map is what it has room for.
+const MENU_KEY = `${CONFIG.storageKey}-menu`;
+let menuOpen = true;
+let spyRail = () => {}; // marks, in the menu's rail of icons, the section in view (bindRail)
 
-function setSheet(open) {
-  const panel = $('panel');
-  sheetOpen = open;
-  clearTimeout(sheetTimer);
-  if (open) {
-    panel.dataset.sheet = 'open';
-  } else if (panel.dataset.sheet === 'open' || panel.dataset.sheet === 'closing') {
-    // the content stays visible while the sheet slides down, then goes out of reach
-    panel.dataset.sheet = 'closing';
-    sheetTimer = setTimeout(() => {
-      panel.dataset.sheet = 'peek';
-      panel.scrollTop = 0;
-    }, SHEET_SLIDE_MS);
-  } else {
-    panel.dataset.sheet = 'peek';
+function setMenu(open, remember = true) {
+  menuOpen = open;
+  $('menu').classList.toggle('closed', !open);
+  $('app').classList.toggle('menu-closed', !open);
+  $('panel').inert = !open; // slid away, it is out of reach of the keyboard too
+  $('menu-tab').setAttribute('aria-expanded', String(open));
+  if (!open) closeResults();
+  if (!remember || PHONE.matches) return;
+  try {
+    localStorage.setItem(MENU_KEY, open ? '1' : '0');
+  } catch {
+    // storage unavailable: the menu is open again on reload
   }
-  const handle = $('sheet-handle');
-  handle.setAttribute('aria-expanded', String(open));
-  $('sheet-label').textContent = t(open ? 'sheet.close' : 'sheet.open'); // added to the visible text, not instead of it
-  measureSheet();
 }
 
-/** Tells the styles how tall the sheet's bar is (the map ends there) and how much of the sheet shows (the toast sits above it). */
-function measureSheet() {
-  if (!PHONE.matches) return;
-  const bar = $('sheet-handle').parentElement;
-  $('app').style.setProperty('--peek-h', `${bar.offsetHeight}px`);
-  $('app').style.setProperty('--sheet-h', `${sheetOpen ? $('panel').offsetHeight : bar.offsetHeight}px`);
+/** How many pixels of the map's left side the menu covers right now. */
+const menuCover = () => (menuOpen ? $('menu').offsetWidth : 0);
+
+function bindMenu() {
+  let saved;
+  try {
+    saved = localStorage.getItem(MENU_KEY);
+  } catch {
+    saved = null;
+  }
+  setMenu(PHONE.matches ? false : saved !== '0', false);
+  // it is where it belongs: from here on it slides when it moves
+  requestAnimationFrame(() => $('menu').classList.remove('boot'));
+  $('menu-tab').addEventListener('click', () => setMenu(!menuOpen));
+  $('menu-close').addEventListener('click', () => {
+    setMenu(false);
+    $('menu-tab').focus();
+  });
+  bindRail();
 }
 
-function bindSheet() {
-  const panel = $('panel');
-  const handle = $('sheet-handle');
-  let drag = null; // { y, from, max, wasOpen, lastY, lastT, speed } while a finger is on the grip
-
-  handle.addEventListener('pointerdown', (event) => {
-    if (event.button > 0) return;
-    const max = panel.offsetHeight - handle.parentElement.offsetHeight; // how far down the lowered sheet sits
-    drag = { y: event.clientY, from: sheetOpen ? 0 : max, max, wasOpen: sheetOpen, lastY: event.clientY, lastT: event.timeStamp, speed: 0 };
-    handle.setPointerCapture?.(event.pointerId);
-  });
-  handle.addEventListener('pointermove', (event) => {
-    if (!drag) return;
-    const dy = event.clientY - drag.y;
-    if (!panel.classList.contains('dragging')) {
-      if (Math.abs(dy) < 6) return; // still a tap
-      clearTimeout(sheetTimer);
-      panel.classList.add('dragging');
-      panel.dataset.sheet = 'closing'; // everything visible, nothing scrolling, while it moves
+/** The rail of icons beside the sections: each one jumps to its section, and the one in view is lit. */
+function bindRail() {
+  const scroll = $('scroll');
+  const buttons = [...$('rail').querySelectorAll('button')];
+  const sectionOf = (button) => document.querySelector(`.sec[data-sec="${button.dataset.go}"]`);
+  for (const button of buttons) {
+    button.addEventListener('click', () => {
+      setSection(button.dataset.go, true);
+      scroll.scrollTo({ top: sectionOf(button).offsetTop - 12 }); // smooth or not: see .scroll in app.css
+    });
+  }
+  let queued = false;
+  spyRail = () => {
+    queued = false;
+    const atEnd = scroll.scrollTop + scroll.clientHeight >= scroll.scrollHeight - 2;
+    let current = null;
+    for (const button of buttons) {
+      if (button.hidden) continue;
+      if (!current || atEnd || sectionOf(button).offsetTop <= scroll.scrollTop + 40) current = button;
     }
-    const elapsed = event.timeStamp - drag.lastT;
-    if (elapsed > 0) drag.speed = (event.clientY - drag.lastY) / elapsed; // px per ms, down is positive
-    drag.lastY = event.clientY;
-    drag.lastT = event.timeStamp;
-    panel.style.transform = `translateY(${Math.min(drag.max, Math.max(0, drag.from + dy))}px)`;
-  });
-  const release = (event) => {
-    if (!drag) return;
-    const { y, from, max, wasOpen, speed } = drag;
-    drag = null;
-    if (!panel.classList.contains('dragging')) {
-      if (event.type === 'pointerup') setSheet(!wasOpen); // a tap toggles
-      return;
+    for (const button of buttons) {
+      if (button === current) button.setAttribute('aria-current', 'true');
+      else button.removeAttribute('aria-current');
     }
-    const at = Math.min(max, Math.max(0, from + event.clientY - y));
-    // a flick decides by its direction, a slow drag by which end is nearer
-    const open = Math.abs(speed) > 0.35 ? speed < 0 : at < max / 2;
-    panel.classList.remove('dragging'); // the transition is back on: it slides from where the finger left it
-    panel.style.transform = '';
-    setSheet(open);
   };
-  handle.addEventListener('pointerup', release);
-  handle.addEventListener('pointercancel', release);
-  // taps are handled above; this is the keyboard (Enter or Space on the grip)
-  handle.addEventListener('click', (event) => {
-    if (event.detail === 0) setSheet(!sheetOpen);
-  });
-  $('sheet-search').addEventListener('click', () => {
-    setSheet(true);
-    setSection('list', true);
-    $('search').focus();
-  });
-  const observer = new ResizeObserver(measureSheet);
-  observer.observe(panel);
-  observer.observe(handle.parentElement);
-  setSheet(false);
+  scroll.addEventListener(
+    'scroll',
+    () => {
+      if (!queued) requestAnimationFrame(spyRail);
+      queued = true;
+    },
+    { passive: true },
+  );
+  spyRail();
 }
 
-/** What the lowered sheet shows: the next stop, or the button to set the start, or what is going on. */
-function renderSheet() {
-  $('sheet-found').textContent = $('stat-found').textContent;
-  $('sheet-time').textContent = order.length ? `≈ ${duration(totalSeconds)}` : '';
-  const box = $('sheet-peek');
+/** A category's icon: a tile of its colour with its pictogram cut out in dark. `node` is a .tile with an <i> inside. */
+function paintTile(node, cat) {
+  const image = `url("${cat.icon}")`;
+  node.style.background = cat.colour;
+  node.firstElementChild.style.maskImage = image;
+  node.firstElementChild.style.webkitMaskImage = image;
+}
+
+function tile(cat) {
+  const node = el('span', { class: 'tile' }, el('i'));
+  paintTile(node, cat);
+  return node;
+}
+
+/** The picture of a collectible in a row or a card: the pin of its type, as on the map, or the tile
+ * of its category when the upstream map has no pin for it. */
+function stopIcon(i) {
+  return pins[i] ? el('img', { class: 'pin', src: pinUrl(pins[i]), alt: '' }) : tile(catByKey.get(stops[i].kind));
+}
+
+/** What the bar over the map shows while the menu is closed: the next stop, or the button to set the start, or what is going on. */
+function renderBar() {
+  const box = $('bar');
+  box.classList.toggle('bare', !order.length && !start);
   if (order.length) {
     const i = order[0];
     const s = stops[i];
     const cat = catByKey.get(s.kind);
     const away = legSeconds[0] > 0 ? t('next.away', { time: duration(legSeconds[0]), km: km(legLength[0]) }) : '';
     box.replaceChildren(
-      el('span', { class: 'dot', style: { background: cat.colour } }),
+      stopIcon(i),
       el(
         'button',
-        { type: 'button', class: 'sheet-stop', onclick: () => focusStop(i) },
+        { type: 'button', class: 'bar-stop', onclick: () => focusStop(i) },
         el('strong', { text: s.name }),
         el('span', { class: 'dim', text: cat.label + away }),
       ),
       el('button', { type: 'button', class: 'primary', text: t('next.done'), onclick: () => setFound(i, true) }),
     );
   } else if (!start) {
-    box.replaceChildren(el('button', { type: 'button', class: 'primary wide', text: t('start.set'), onclick: () => setPicking(!picking) }));
+    box.replaceChildren(el('button', { type: 'button', class: 'cta', text: t('start.set'), onclick: () => setPicking(!picking) }));
   } else {
     box.replaceChildren(el('span', { class: 'dim', text: $('stat-distance').textContent }));
   }
@@ -494,7 +514,6 @@ function offerProgress(snap, source) {
     if (!merge) found.fill(0);
     adopt(snap, merge || source === 'link'); // a link carries the collected marks only
     $('opt-follow').checked = follow;
-    $('opt-hide').checked = hideFound;
     setBaseMap(baseMap);
     save();
     refreshAllMarkers();
@@ -742,7 +761,7 @@ function setPicking(on) {
   $('map').classList.toggle('picking', on);
   $('pick-banner').hidden = !on;
   if (on) map.closePopup();
-  if (on && PHONE.matches) setSheet(false); // uncover the map to pick on
+  if (on && PHONE.matches) setMenu(false); // uncover the map to pick on
 }
 
 /** Map units of a Leaflet mouse event, or null outside the map square. */
@@ -752,9 +771,8 @@ function pointFromEvent(event) {
   return x < 0 || y < 0 || x > CONFIG.mapSize || y > CONFIG.mapSize ? null : { x, y };
 }
 
-function toggleCategory(key) {
-  if (kindOff.has(key)) kindOff.delete(key);
-  else kindOff.add(key);
+/** After the set of categories in the route has changed. */
+function categoriesChanged() {
   order = order.filter((i) => !kindOff.has(stops[i].kind));
   updateRanks();
   save();
@@ -763,26 +781,148 @@ function toggleCategory(key) {
   scheduleSolve(true);
 }
 
+function toggleCategory(key) {
+  if (kindOff.has(key)) kindOff.delete(key);
+  else kindOff.add(key);
+  categoriesChanged();
+}
+
+function setAllCategories(on) {
+  kindOff.clear();
+  if (!on) for (const cat of categories) kindOff.add(cat.key);
+  categoriesChanged();
+}
+
+/** Leaves only this category in the route; if it already is the only one, brings them all back. */
+function onlyCategory(key) {
+  const alone = !kindOff.has(key) && kindOff.size === categories.length - 1;
+  kindOff.clear();
+  if (!alone) for (const cat of categories) if (cat.key !== key) kindOff.add(cat.key);
+  categoriesChanged();
+}
+
 function focusStop(i) {
   const s = stops[i];
-  // Centre a little above the point so its popup (photo included) fits on screen.
-  if (PHONE.matches) setSheet(false); // uncover the map
+  if (PHONE.matches) setMenu(false); // uncover the map
+  openPopup(i); // first, to know how tall its card is
+  // Centre the point in what the menu leaves of the map, and as far below the middle as it takes
+  // for its card (photo included) to fit above it.
+  const card = $('map').querySelector('.leaflet-popup');
+  const below = Math.max(0, Math.min((card ? card.offsetHeight : 300) / 2 + 10, map.getSize().y / 2 - 40));
   const zoom = Math.max(map.getZoom(), 4);
-  const centre = map.unproject(map.project([-s.y, s.x], zoom).subtract([0, 150]), zoom);
+  const centre = map.unproject(map.project([-s.y, s.x], zoom).subtract([menuCover() / 2, below]), zoom);
   map.flyTo(centre, zoom, { duration: 0.6 });
-  openPopup(i);
 }
 
 // ---------- map ----------
+// Seen from afar a collectible is a dot of its category's colour; from close, the pin of its type
+// (the pictures Open GTA 6 Map draws them with), with its tip on the spot. Both are drawn on the
+// map's canvas. A collected one is the same, faded.
+const PIN_FROM = 7.5; // marker radius, in pixels, from which the pins are drawn
+const PIN_HEIGHT = 2.6; // height of a pin, in marker radii…
+const PIN_SMALLEST = 28; // …and the least it is, in pixels: smaller, its drawing cannot be told
+const PIN_SHAPE = 56 / 64; // width / height of the upstream pictures
+const sprites = new Map(); // pin name, or "kind:<category key>" -> picture to stamp on the map, once loaded
+let pinNames = new Set(); // the pins the upstream map has
+let pins = []; // per stop: the name of its pin, or '' (it then gets one drawn here, in its category's colour)
+
+const pinUrl = (name) => `${CONFIG.pins}${name}.webp`;
+const spriteKey = (i) => pins[i] || `kind:${stops[i].kind}`;
+
+/** The pin of a stop: the one of its type if the upstream map has it, else the one of its category. */
+function pinOf(s) {
+  const slug = String(s.type || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+  return [CONFIG.pinOfType[s.type], slug, CONFIG.pinOfKind[s.kind]].find((name) => name && pinNames.has(name)) || '';
+}
+
+/** Reads which pins the upstream map has; without that list every collectible gets a pin drawn here. */
+async function loadPins() {
+  try {
+    const response = await fetch(`${CONFIG.pins}index.json`);
+    const names = response.ok ? await response.json() : [];
+    pinNames = new Set((Array.isArray(names) ? names : []).filter((name) => /^[a-z0-9-]+$/.test(name)));
+  } catch {
+    // no list: no upstream pins
+  }
+  pins = stops.map(pinOf);
+}
+
 function markerRadius() {
-  return Math.max(2.2, Math.min(9, 3 + map.getZoom() * 1.1));
+  return Math.max(2.2, Math.min(13, 3 + map.getZoom() * 1.6));
+}
+
+/** Width and height, in pixels, of the pin of a marker of radius r. */
+function pinSize(r) {
+  const h = Math.max(PIN_SMALLEST, r * PIN_HEIGHT);
+  return { w: h * PIN_SHAPE, h };
+}
+
+/** A pin for a category the upstream map has none for: the same shape, in the category's colour, with its pictogram. */
+function drawPin(cat, pictogram) {
+  const W = 112;
+  const H = 128;
+  const canvas = el('canvas', { width: W, height: H });
+  const ctx = canvas.getContext('2d');
+  const shape = new Path2D();
+  shape.roundRect(6, 6, W - 12, 94, 24);
+  shape.moveTo(W / 2 - 15, 98);
+  shape.lineTo(W / 2, H - 7);
+  shape.lineTo(W / 2 + 15, 98);
+  shape.closePath();
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 9;
+  ctx.strokeStyle = '#131015';
+  ctx.stroke(shape);
+  ctx.fillStyle = cat.colour;
+  ctx.fill(shape);
+  // the pictogram, recoloured: the file draws it in black
+  const glyph = el('canvas', { width: W, height: H });
+  const gtx = glyph.getContext('2d');
+  const size = 62;
+  gtx.drawImage(pictogram, (W - size) / 2, 53 - size / 2, size, size);
+  gtx.globalCompositeOperation = 'source-in';
+  gtx.fillStyle = '#15112b';
+  gtx.fillRect(0, 0, W, H);
+  ctx.drawImage(glyph, 0, 0);
+  return canvas;
+}
+
+/** Loads each picture once, to be stamped on the map for every marker that uses it. */
+function loadSprites() {
+  const ready = (key, picture) => {
+    sprites.set(key, picture);
+    for (let i = 0; i < S; i++) if (onMap[i] && spriteKey(i) === key) markers[i].setStyle(markerStyle(i));
+    drawBadges();
+  };
+  // a picture that is missing leaves its markers as dots
+  for (const key of new Set(stops.map((_, i) => spriteKey(i)))) {
+    const image = new Image();
+    if (key.startsWith('kind:')) {
+      const cat = catByKey.get(key.slice(5));
+      image.onload = () => ready(key, drawPin(cat, image));
+      image.src = cat.icon;
+    } else {
+      image.onload = () => ready(key, image);
+      image.src = pinUrl(key);
+    }
+  }
 }
 
 function markerStyle(i) {
   const r = markerRadius();
   const colour = catByKey.get(stops[i].kind).colour;
-  if (found[i]) return { radius: r * 0.7, color: '#0b0d14', weight: 0.5, opacity: 0.5, fillColor: '#c3c8d4', fillOpacity: 0.4 };
-  return { radius: r, color: '#0b0d14', weight: 1.2, opacity: 0.9, fillColor: colour, fillOpacity: 1 };
+  const sprite = (r >= PIN_FROM && sprites.get(spriteKey(i))) || null;
+  if (found[i]) return { radius: r * 0.8, sprite, color: '#0b0d14', weight: 0.5, opacity: 0.35, fillColor: colour, fillOpacity: 0.4 };
+  return { radius: r, sprite, color: '#0b0d14', weight: 1.2, opacity: 0.9, fillColor: colour, fillOpacity: 1 };
+}
+
+/** How far above its spot the top of a collectible's marker is, less a little: where its card and its name hang from. */
+function markerLift(i) {
+  const style = markerStyle(i);
+  return style.sprite ? pinSize(style.radius).h - 3 : 4;
 }
 
 function refreshMarker(i) {
@@ -809,12 +949,7 @@ function setBaseMap(name) {
   ];
   tileLayers = spec.layers.map(({ url, ...options }) => L.tileLayer(url, { tileSize: 256, noWrap: true, bounds, keepBuffer: 3, ...options }).addTo(map));
   $('map').style.background = spec.water;
-  renderBaseMapButton();
-}
-
-function renderBaseMapButton() {
-  const other = Object.keys(CONFIG.baseMaps).find((key) => key !== baseMap) || baseMap;
-  $('opt-style').textContent = t('opt.map', { current: t(`basemap.${baseMap}`), other: t(`basemap.${other}`) });
+  renderActions();
 }
 
 function createMap() {
@@ -829,7 +964,9 @@ function createMap() {
       [size * 0.2, size * 1.2],
     ],
     maxBoundsViscosity: 0.7,
+    zoomControl: false,
   });
+  L.control.zoom({ position: 'topright' }).addTo(map); // the left edge belongs to the menu
   map.attributionControl.setPrefix(false);
   for (const [name, z] of [
     ['route', 420],
@@ -865,21 +1002,72 @@ function createMap() {
     [-maxY, minX],
     [-minY, maxX],
   ];
-  map.fitBounds(everything);
+  const fit = () => map.fitBounds(everything, { paddingTopLeft: [menuCover(), 0] }); // in the part the menu leaves free
+  fit();
   // Opened in a hidden or not yet laid out tab the map has no size: fit again once it gets one.
-  if (map.getSize().x < 50 || map.getSize().y < 50) map.once('resize', () => map.fitBounds(everything));
+  if (map.getSize().x < 50 || map.getSize().y < 50) map.once('resize', fit);
   // Leaflet only re-measures on window resize; the map can also change size when its tab or pane is shown.
   new ResizeObserver(() => map.invalidateSize()).observe($('map'));
 
+  // A circle marker that, given a picture (options.sprite), stamps it as a pin standing on the spot,
+  // in place of the circle. This reaches into how Leaflet's canvas draws, clears and hit-tests a
+  // circle; Leaflet is a fixed copy in vendor/, so it changes only when that copy is replaced.
+  const Circle = L.CircleMarker.prototype;
+  const StopMarker = L.CircleMarker.extend({
+    // the box the canvas must repaint for this marker, and in which a click is on it
+    _updateBounds() {
+      if (!this.options.sprite) return Circle._updateBounds.call(this);
+      const { w, h } = pinSize(this._radius);
+      const slack = this._clickTolerance();
+      this._pxBounds = new L.Bounds(this._point.subtract([w / 2 + slack, h + slack]), this._point.add([w / 2 + slack, slack]));
+    },
+    _containsPoint(point) {
+      return this.options.sprite ? this._pxBounds.contains(point) : Circle._containsPoint.call(this, point);
+    },
+    _updatePath() {
+      const sprite = this.options.sprite;
+      const renderer = this._renderer;
+      if (!sprite) {
+        renderer._updateCircle(this);
+      } else if (renderer._drawing && !this._empty()) {
+        const { w, h } = pinSize(this._radius);
+        renderer._ctx.globalAlpha = this.options.fillOpacity;
+        renderer._ctx.drawImage(sprite, this._point.x - w / 2, this._point.y - h, w, h);
+        renderer._ctx.globalAlpha = 1;
+      }
+    },
+  });
+  // The name of the collectible under the mouse, like the reference's.
+  const hoverTip = L.tooltip({ direction: 'top', className: 'hover-tip', opacity: 1 });
+  const showTip = (i) => {
+    if (TOUCH || picking || popupItem === stops[i].id) return;
+    hoverTip.options.offset = L.point(0, -markerLift(i));
+    hoverTip.setLatLng([-stops[i].y, stops[i].x]).setContent(el('span', { text: stops[i].name }));
+    map.openTooltip(hoverTip);
+  };
+  const hideTip = () => map.closeTooltip(hoverTip);
   onMap = new Uint8Array(S);
   markers = stops.map((s, i) =>
-    L.circleMarker([-s.y, s.x], { renderer: stopRenderer, pane: 'stops', bubblingMouseEvents: false })
-      .on('click', () => (picking ? setStart({ stop: s.id }) : openPopup(i)))
+    new StopMarker([-s.y, s.x], { renderer: stopRenderer, pane: 'stops', bubblingMouseEvents: false })
+      .on('click', () => {
+        hideTip();
+        if (picking) setStart({ stop: s.id });
+        else openPopup(i);
+      })
+      .on('mouseover', () => showTip(i))
+      .on('mouseout', hideTip)
       .on('contextmenu', () => setFound(i, !found[i])),
   );
   refreshAllMarkers();
+  loadSprites();
   map.on('zoomend', refreshAllMarkers);
   map.on('zoomend', drawBadges);
+  map.on('zoomend', () => {
+    // the marker under the open card changed size: keep the card hanging from its top
+    if (!popupItem || !card || !map.hasLayer(card)) return;
+    card.options.offset = L.point(0, -markerLift(indexById.get(popupItem)));
+    card._updatePosition();
+  });
   map.on('click', (event) => {
     const point = picking && pointFromEvent(event);
     if (point) setStart(point);
@@ -890,10 +1078,14 @@ function createMap() {
     const content = el(
       'div',
       { class: 'popup' },
-      el('p', { text: t('start.mapPoint') }),
-      el('div', { class: 'buttons' }, el('button', { type: 'button', class: 'primary', text: t('start.here'), onclick: () => setStart(point) })),
+      el(
+        'div',
+        { class: 'popup-body' },
+        el('h2', { text: t('start.mapPoint') }),
+        el('div', { class: 'buttons' }, el('button', { type: 'button', class: 'primary', text: t('start.here'), onclick: () => setStart(point) })),
+      ),
     );
-    L.popup().setLatLng(event.latlng).setContent(content).openOn(map);
+    L.popup(popupOptions()).setLatLng(event.latlng).setContent(content).openOn(map);
   });
   setBaseMap(baseMap);
 }
@@ -903,38 +1095,48 @@ function refreshPopup() {
   if (popupItem && indexById.has(popupItem)) openPopup(indexById.get(popupItem));
 }
 
+// Every card is as wide as the reference's: 18rem, less on a narrow phone (see .leaflet-popup-content).
+// When one opens, the map moves if it must so that the card is clear of the menu, its tab and the edges.
+const popupOptions = (lift = 4) => ({
+  offset: [0, -lift],
+  minWidth: 288,
+  maxWidth: 288,
+  autoPanPaddingTopLeft: [menuCover() + 46, 12],
+  autoPanPaddingBottomRight: [12, 12],
+});
+
 function openPopup(i) {
   const s = stops[i];
   const cat = catByKey.get(s.kind);
-  const where = [cat.label, s.type, s.area].filter((part, k, all) => part && all.indexOf(part) === k).join(' · ');
   let status;
-  if (found[i]) status = t('popup.found');
-  else if (!start) status = t('popup.noStart');
+  if (!start) status = t('popup.noStart');
   else if (rank[i] >= 0) status = t('popup.rank', { n: number.format(rank[i] + 1), total: number.format(order.length) });
   else status = t(kindOff.has(s.kind) ? 'popup.off' : 'popup.wait');
-  const content = el(
-    'div',
-    { class: 'popup' },
-    el('h2', { text: s.name }),
-    el('p', { class: 'kind' }, el('span', { class: 'dot', style: { background: cat.colour } }), el('span', { text: where })),
-  );
-  // photo, in order of preference: approved community photo, the owner's file in public/photos, upstream's
-  const community = communityPhoto(s.id);
+  const content = el('div', { class: 'popup' });
+  // photos, in this order: the community's approved ones (the newest first), the owner's file in public/photos, upstream's
+  const slides = communityPhotos(s.id).map((photo) => ({ src: photo.url, photo }));
   const own = ownPhotos.get(s.id);
-  const src = community ? community.url : own ? CONFIG.ownPhotos + encodeURIComponent(own) : s.screenshot ? CONFIG.screenshots + s.screenshot : '';
-  if (src) {
-    const image = el('img', { src, alt: t('popup.shotAlt', { name: s.name }) });
-    content.append(el('a', { class: 'shot', href: src, target: '_blank', rel: 'noopener', title: t('popup.shotOpen') }, image));
-  }
-  if (s.description) content.append(el('p', { text: s.description }));
-  if (!src) {
+  if (own) slides.push({ src: CONFIG.ownPhotos + encodeURIComponent(own) });
+  if (s.screenshot) slides.push({ src: CONFIG.screenshots + s.screenshot });
+  if (slides.length) content.append(gallery(s, slides));
+  const body = el('div', { class: 'popup-body' }, el('h2', { text: s.name }), el('p', { class: 'kind' }, stopIcon(i), el('span', { text: cat.label })));
+  content.append(body);
+  if (s.description) body.append(el('p', { class: 'text', text: s.description }));
+  const facts = el('dl');
+  const fact = (name, value, chip) =>
+    facts.append(el('div', {}, el('dt', { text: name }), el('dd', {}, chip ? el('span', { class: 'chip', text: value }) : value)));
+  if (s.type && s.type !== cat.label) fact(t('popup.type'), s.type, true);
+  if (s.area) fact(t('popup.zone'), s.area, true);
+  if (!found[i]) fact(t('popup.route'), status);
+  body.append(facts);
+  if (!slides.length) {
     const terms = `GTA 6 ${s.name} ${cat.english} location`;
     const href = CONFIG.imageSearch.replace('%s', encodeURIComponent(terms));
-    content.append(el('p', {}, el('a', { class: 'find', href, target: '_blank', rel: 'noopener noreferrer', text: t('popup.noShot') })));
+    body.append(el('p', {}, el('a', { class: 'find', href, target: '_blank', rel: 'noopener noreferrer', text: t('popup.noShot') })));
   }
   if (!own && LOCAL) {
     const file = `${s.id}.png`;
-    content.append(
+    body.append(
       el(
         'p',
         { class: 'own dim' },
@@ -945,38 +1147,92 @@ function openPopup(i) {
       ),
     );
   }
-  content.append(...popupExtras(s.id));
-  content.append(
-    el(
-      'p',
-      { class: 'own dim' },
-      el('button', {
-        type: 'button',
-        class: 'link',
-        text: t('popup.copyLink'),
-        onclick: () => giveLink(`${pageAddress()}#item=${encodeURIComponent(s.id)}`, t('link.copied')),
-      }),
-    ),
-  );
-  content.append(
-    el('p', { class: 'dim', text: status }),
+  body.append(...popupExtras(s.id));
+  const tool = (name, label, onclick) => el('button', { type: 'button', class: 'tool', title: label, 'aria-label': label, onclick }, icon(name));
+  body.append(
     el(
       'div',
-      { class: 'buttons' },
-      el('button', {
-        type: 'button',
-        class: found[i] ? '' : 'primary',
-        text: t(found[i] ? 'popup.unmark' : 'next.done'),
-        onclick: () => setFound(i, !found[i]),
-      }),
-      el('button', { type: 'button', text: t('start.here'), onclick: () => setStart({ stop: s.id }) }),
+      { class: 'popup-actions' },
+      el(
+        'button',
+        { type: 'button', class: 'mark', 'aria-pressed': String(!!found[i]), onclick: () => setFound(i, !found[i]) },
+        el('i', { class: 'check' }),
+        el('span', { text: t('popup.found') }),
+      ),
+      el(
+        'div',
+        { class: 'popup-tools' },
+        tool('route', t('start.here'), () => setStart({ stop: s.id })),
+        tool('link', t('popup.copyLink'), () => giveLink(`${pageAddress()}#item=${encodeURIComponent(s.id)}`, t('link.copied'))),
+      ),
     ),
   );
-  L.popup({ offset: [0, -4], maxWidth: 340, minWidth: 300 })
+  card = L.popup(popupOptions(markerLift(i)))
     .setLatLng([-s.y, s.x])
     .setContent(content)
     .openOn(map);
   popupItem = s.id;
+}
+
+/**
+ * The photos of a card, one at a time. With several there are arrows to go from one to the next
+ * (also the arrow keys, and a swipe); an admin gets a button to take down the community photo on screen.
+ */
+function gallery(s, slides) {
+  if (shown.item !== s.id) shown = { item: s.id, src: '', at: 0 };
+  let at = slides.findIndex((slide) => slide.src === shown.src);
+  if (at < 0) at = Math.min(shown.at, slides.length - 1); // none was chosen yet, or that photo is gone
+  const image = el('img', { alt: t('popup.shotAlt', { name: s.name }) });
+  const link = el('a', { class: 'shot', target: '_blank', rel: 'noopener', title: t('popup.shotOpen') }, image);
+  const count = el('span', { class: 'shot-count' });
+  const remove = el(
+    'button',
+    {
+      type: 'button',
+      class: 'shot-btn remove',
+      title: t('photo.remove'),
+      'aria-label': t('photo.remove'),
+      onclick: () => removeCommunityPhoto(s.id, slides[at].photo),
+    },
+    icon('trash'),
+  );
+  const show = () => {
+    image.src = link.href = slides[at].src;
+    count.textContent = `${at + 1} / ${slides.length}`;
+    remove.hidden = !(slides[at].photo && canRemovePhotos());
+    if (slides.length > 1) new Image().src = slides[(at + 1) % slides.length].src; // have the next one ready
+  };
+  const go = (to) => {
+    at = (to + slides.length) % slides.length;
+    shown = { item: s.id, src: slides[at].src, at };
+    show();
+  };
+  show();
+  const box = el('div', { class: 'shots' }, link, remove);
+  if (slides.length < 2) return box;
+  const arrow = (side, label, step) =>
+    el('button', { type: 'button', class: `shot-btn ${side}`, title: label, 'aria-label': label, onclick: () => go(at + step) }, icon(side));
+  box.append(arrow('left', t('popup.shotPrev'), -1), arrow('right', t('popup.shotNext'), 1), count);
+  box.addEventListener('keydown', (event) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    event.stopPropagation(); // or the map would move too
+    go(at + (event.key === 'ArrowLeft' ? -1 : 1));
+  });
+  let from = null; // where a finger went down
+  box.addEventListener(
+    'touchstart',
+    (event) => {
+      from = event.touches.length === 1 ? event.touches[0].clientX : null;
+    },
+    { passive: true },
+  );
+  box.addEventListener('touchend', (event) => {
+    const moved = from === null ? 0 : event.changedTouches[0].clientX - from;
+    from = null;
+    if (Math.abs(moved) > 40) go(at + (moved < 0 ? 1 : -1));
+  });
+  return box;
 }
 
 const toLatLngs = (line) => {
@@ -1006,11 +1262,15 @@ function drawBadges() {
     const s = stops[order[k]];
     const big = k === 0;
     const size = big ? 24 : 20;
+    // beside the dot, or on the top right corner of the pin
+    const style = markerStyle(order[k]);
+    const pin = style.sprite && pinSize(style.radius);
+    const anchor = pin ? [7 - pin.w / 2, size + pin.h - 9] : [-5, size + 5];
     L.marker([-s.y, s.x], {
       pane: 'badges',
       interactive: false,
       keyboard: false,
-      icon: L.divIcon({ className: big ? 'badge first' : 'badge', html: String(k + 1), iconSize: [size, size], iconAnchor: [-5, size + 5] }),
+      icon: L.divIcon({ className: big ? 'badge first' : 'badge', html: String(k + 1), iconSize: [size, size], iconAnchor: anchor }),
     }).addTo(badgeLayer);
   }
 }
@@ -1042,7 +1302,7 @@ function renderStart() {
   sectionHint('start', !start ? t('hint.noStart') : start.stop !== undefined ? stops[indexById.get(start.stop)].name : t('hint.mapPoint'));
   $('start-clear').hidden = !start;
   $('start-set').textContent = t(start ? 'start.change' : 'start.set');
-  $('start-set').classList.toggle('primary', !start);
+  $('start-set').classList.toggle('cta', !start); // the one loud button, while it is the step to take
   $('legend').hidden = !start;
 }
 
@@ -1071,63 +1331,231 @@ function renderStats() {
     text = t('stats.route', { time: duration(totalSeconds), km: km(total), parts: parts.filter(Boolean).join(' · ') }) + (solving ? t('stats.optimising') : '');
   }
   $('stat-distance').textContent = text;
-  renderSheet();
+  renderBar();
 }
 
 function renderNext() {
   const box = $('next');
+  const jump = $('rail').querySelector('[data-go="next"]');
   if (!order.length) {
-    box.hidden = true; // the whole section, header included; folding only ever hides its body
+    box.hidden = jump.hidden = true; // the whole section, header included; folding only ever hides its body
+    spyRail();
     return;
   }
   const i = order[0];
   const s = stops[i];
   const cat = catByKey.get(s.kind);
-  box.hidden = false;
+  box.hidden = jump.hidden = false;
   sectionHint('next', s.name);
-  $('next-dot').style.background = cat.colour;
+  const picture = stopIcon(i);
+  picture.id = 'next-icon';
+  $('next-icon').replaceWith(picture);
   $('next-name').textContent = s.name;
   const distance = legSeconds[0] > 0 ? t('next.away', { time: duration(legSeconds[0]), km: km(legLength[0]) }) : '';
   $('next-meta').textContent = [cat.label, s.area].filter(Boolean).join(' · ') + distance;
   $('next-done').onclick = () => setFound(i, true);
   $('next-show').onclick = () => focusStop(i);
+  spyRail();
 }
 
-function renderChips() {
+/** The buttons above the sections: every category on or off, collected ones on the map, the night map. */
+function renderActions() {
+  const included = categories.filter((cat) => !kindOff.has(cat.key)).length;
+  $('cats-all').disabled = included === categories.length;
+  $('cats-none').disabled = included === 0;
+  const eye = $('cats-eye');
+  const label = `${t('sec.cats')}: ${t(included ? 'cats.none' : 'cats.all')}`;
+  eye.setAttribute('aria-pressed', String(included > 0));
+  eye.setAttribute('aria-label', label);
+  eye.title = label;
+  let nFound = 0;
+  for (let i = 0; i < S; i++) nFound += found[i];
+  $('toggle-found').setAttribute('aria-pressed', String(!hideFound));
+  $('found-count').textContent = number.format(nFound);
+  $('toggle-night').setAttribute('aria-pressed', String(baseMap === 'night'));
+}
+
+function renderCategories() {
   const box = $('chips');
   box.replaceChildren();
   const included = categories.filter((cat) => !kindOff.has(cat.key)).length;
   sectionHint('cats', included === categories.length ? t('hint.all') : included ? t('hint.some', { n: included, total: categories.length }) : t('hint.none'));
+  const done = new Map();
+  let any = 0;
+  for (let i = 0; i < S; i++) {
+    if (!found[i]) continue;
+    done.set(stops[i].kind, (done.get(stops[i].kind) || 0) + 1);
+    any++;
+  }
   for (const cat of categories) {
-    let done = 0;
-    for (let i = 0; i < S; i++) if (stops[i].kind === cat.key && found[i]) done++;
     const on = !kindOff.has(cat.key);
+    // the count is the total until something is collected, then "collected/total"
+    const count = any ? `${number.format(done.get(cat.key) || 0)}/${number.format(cat.total)}` : number.format(cat.total);
     box.append(
       el(
         'button',
         {
           type: 'button',
-          class: 'chip',
+          class: 'cat',
           'aria-pressed': String(on),
-          title: t(on ? 'cat.remove' : 'cat.add'),
           onclick: () => toggleCategory(cat.key),
+          oncontextmenu: (event) => {
+            event.preventDefault();
+            onlyCategory(cat.key);
+          },
         },
-        el('span', { class: 'dot', style: { background: cat.colour } }),
-        el('span', { text: cat.label }),
-        el('span', { class: 'count', text: `${done}/${cat.total}` }),
+        tile(cat),
+        el('span', { class: 'name', text: cat.label }),
+        el('span', { class: 'count', text: count }),
       ),
     );
   }
 }
 
-function listItems() {
+// ---------- search ----------
+// Typing in the search box opens a list of the collectibles that match, whatever their category;
+// choosing one flies to it on the map. The list of the route below is not filtered by it.
+const RESULTS = 30;
+let results = []; // stop indices on show
+let activeResult = -1;
+
+function closeResults() {
+  $('search-results').hidden = true;
+  $('search').setAttribute('aria-expanded', 'false');
+  $('search').removeAttribute('aria-activedescendant');
+}
+
+/** `text` with the parts that match any of `words` (already normalised) wrapped in <mark>. */
+function marked(text, words) {
+  // norm() can change the length of a text (an accented letter may be one character or two), so
+  // match on a normalised copy made one character at a time, which keeps the positions.
+  const chars = [...text];
+  const plain = chars.map((char) => norm(char) || ' ');
+  const hit = new Uint8Array(chars.length);
+  const flat = plain.map((part) => part[0]).join('');
+  for (const word of words) {
+    for (let at = flat.indexOf(word); at >= 0; at = flat.indexOf(word, at + 1)) hit.fill(1, at, at + word.length);
+  }
+  const nodes = [];
+  for (let k = 0; k < chars.length;) {
+    let end = k;
+    while (end < chars.length && hit[end] === hit[k]) end++;
+    const part = chars.slice(k, end).join('');
+    nodes.push(hit[k] ? el('mark', { text: part }) : part);
+    k = end;
+  }
+  return nodes;
+}
+
+function renderResults() {
+  const box = $('search-results');
   const words = norm(query).split(/\s+/).filter(Boolean);
+  $('search-clear').hidden = !query;
+  if (!words.length) {
+    results = [];
+    closeResults();
+    return;
+  }
+  const all = [];
+  for (let i = 0; i < S; i++) if (words.every((word) => haystack[i].includes(word))) all.push(i);
+  // those whose name has the first word come first, then by name
+  const inName = (i) => (norm(stops[i].name).includes(words[0]) ? 0 : 1);
+  all.sort((a, b) => inName(a) - inName(b) || stops[a].name.localeCompare(stops[b].name, language(), { numeric: true }));
+  results = all.slice(0, RESULTS);
+  activeResult = results.length ? 0 : -1;
+  box.replaceChildren(el('div', { class: 'results-head', text: results.length ? t('sec.cats') : t('search.none') }));
+  results.forEach((i, k) => {
+    const s = stops[i];
+    const cat = catByKey.get(s.kind);
+    box.append(
+      el(
+        'div',
+        { class: 'result', role: 'option', id: `result-${k}`, 'aria-selected': String(k === activeResult), onclick: () => pickResult(k) },
+        stopIcon(i),
+        el(
+          'span',
+          { class: 'text' },
+          el('span', { class: 'name' }, ...marked(s.name, words)),
+          el('span', { class: 'meta', text: [cat.label, s.area].filter(Boolean).join(' · ') }),
+        ),
+      ),
+    );
+  });
+  if (all.length > results.length) box.append(el('div', { class: 'results-more', text: t('search.more', { n: number.format(all.length - results.length) }) }));
+  box.hidden = false;
+  box.scrollTop = 0;
+  $('search').setAttribute('aria-expanded', 'true');
+  setActiveResult(activeResult);
+}
+
+function setActiveResult(k) {
+  activeResult = k;
+  const box = $('search-results');
+  for (const option of box.querySelectorAll('.result')) option.setAttribute('aria-selected', String(option.id === `result-${k}`));
+  if (k < 0) {
+    $('search').removeAttribute('aria-activedescendant');
+    return;
+  }
+  $('search').setAttribute('aria-activedescendant', `result-${k}`);
+  box.querySelector(`#result-${k}`).scrollIntoView({ block: 'nearest' });
+}
+
+function pickResult(k) {
+  if (k < 0 || k >= results.length) return;
+  const i = results[k];
+  closeResults();
+  $('search').blur();
+  focusStop(i);
+}
+
+function clearSearch() {
+  $('search').value = '';
+  query = '';
+  renderResults();
+}
+
+function bindSearch() {
+  const input = $('search');
+  input.addEventListener('input', () => {
+    query = input.value;
+    renderResults();
+  });
+  input.addEventListener('focus', () => {
+    if (query.trim()) renderResults();
+  });
+  input.addEventListener('blur', closeResults);
+  input.addEventListener('keydown', (event) => {
+    const open = !$('search-results').hidden && results.length;
+    if (event.key === 'ArrowDown' && open) {
+      event.preventDefault();
+      setActiveResult((activeResult + 1) % results.length);
+    } else if (event.key === 'ArrowUp' && open) {
+      event.preventDefault();
+      setActiveResult((activeResult - 1 + results.length) % results.length);
+    } else if (event.key === 'Enter' && open) {
+      event.preventDefault();
+      pickResult(activeResult);
+    } else if (event.key === 'Escape') {
+      event.stopPropagation(); // not also what Escape does elsewhere on the page
+      if (query) clearSearch();
+      else input.blur();
+    }
+  });
+  // a press on the results must not take the focus from the box, or they would close under the finger
+  $('search-results').addEventListener('mousedown', (event) => event.preventDefault());
+  $('search-clear').addEventListener('mousedown', (event) => event.preventDefault());
+  $('search-clear').addEventListener('click', () => {
+    clearSearch();
+    input.focus();
+  });
+}
+
+function listItems() {
   const items = [];
   for (let i = 0; i < S; i++) {
     if (kindOff.has(stops[i].kind)) continue;
     if (show === 'pending' && found[i]) continue;
     if (show === 'found' && !found[i]) continue;
-    if (words.length && !words.every((word) => haystack[i].includes(word))) continue;
     items.push(i);
   }
   // route order first, then pending stops outside the route, then collected ones
@@ -1139,15 +1567,10 @@ function listItems() {
 function renderList() {
   const items = listItems();
   const list = $('list');
-  const scroll = list.scrollTop;
   list.replaceChildren();
   const count = t(`list.${show}`, { n: number.format(items.length) }); // list.pending, list.found or list.all
   sectionHint('list', count);
-  $('list-info').textContent = query.trim()
-    ? t('list.for', { count, query: query.trim() })
-    : show === 'found' || !order.length
-      ? count
-      : t('list.inRouteOrder', { count });
+  $('list-info').textContent = show === 'found' || !order.length ? count : t('list.inRouteOrder', { count });
   for (const i of items.slice(0, listLimit)) {
     const s = stops[i];
     const cat = catByKey.get(s.kind);
@@ -1159,14 +1582,13 @@ function renderList() {
       'li',
       { class: `row${found[i] ? ' found' : ''}${kindOff.has(s.kind) ? ' off' : ''}`, tabindex: '0', onclick: () => focusStop(i) },
       box,
-      el('span', { class: 'dot', style: { background: cat.colour } }),
+      stopIcon(i),
       el(
         'span',
         { class: 'text' },
         el('span', { class: 'name', text: s.name }),
-        el('span', { class: 'meta', text: [cat.label, s.area].filter(Boolean).join(' · ') }),
+        el('span', { class: 'meta', text: [!found[i] && rank[i] >= 0 ? `#${rank[i] + 1}` : '', cat.label, s.area].filter(Boolean).join(' · ') }),
       ),
-      el('span', { class: 'order', text: !found[i] && rank[i] >= 0 ? `#${rank[i] + 1}` : '' }),
     );
     row.addEventListener('keydown', (event) => {
       if (event.target === row && event.key === 'Enter') focusStop(i);
@@ -1190,13 +1612,13 @@ function renderList() {
       ),
     );
   }
-  list.scrollTop = scroll;
 }
 
 function renderAll() {
   renderStats();
   renderNext();
-  renderChips();
+  renderActions();
+  renderCategories();
   renderList();
   renderStart();
   drawBadges();
@@ -1260,35 +1682,31 @@ function fatal(text) {
 }
 
 function bindPanel() {
-  $('search').addEventListener('input', (event) => {
-    query = event.target.value;
-    listLimit = CONFIG.listPage;
-    $('list').scrollTop = 0;
-    renderList();
+  bindSearch();
+  $('cats-all').addEventListener('click', () => setAllCategories(true));
+  $('cats-none').addEventListener('click', () => setAllCategories(false));
+  $('cats-eye').addEventListener('click', () => setAllCategories(kindOff.size === categories.length));
+  $('toggle-found').addEventListener('click', () => {
+    hideFound = !hideFound;
+    save();
+    refreshAllMarkers();
+    renderActions();
+  });
+  $('toggle-night').addEventListener('click', () => {
+    setBaseMap(baseMap === 'night' ? 'day' : 'night');
+    save();
   });
   for (const tab of document.querySelectorAll('.tabs button')) {
     tab.addEventListener('click', () => {
       show = tab.dataset.show;
       listLimit = CONFIG.listPage;
       for (const other of document.querySelectorAll('.tabs button')) other.setAttribute('aria-pressed', String(other === tab));
-      $('list').scrollTop = 0;
       renderList();
     });
   }
   $('opt-follow').checked = follow;
   $('opt-follow').addEventListener('change', (event) => {
     follow = event.target.checked;
-    save();
-  });
-  $('opt-hide').checked = hideFound;
-  $('opt-hide').addEventListener('change', (event) => {
-    hideFound = event.target.checked;
-    save();
-    refreshAllMarkers();
-  });
-  $('opt-style').addEventListener('click', () => {
-    const names = Object.keys(CONFIG.baseMaps);
-    setBaseMap(names[(names.indexOf(baseMap) + 1) % names.length]);
     save();
   });
   $('opt-reset').addEventListener('click', () => {
@@ -1298,6 +1716,7 @@ function bindPanel() {
     setStart(null);
   });
   $('about-open').addEventListener('click', openAbout);
+  $('help-open').addEventListener('click', openHelp);
   $('opt-export').addEventListener('click', exportProgress);
   $('opt-import').addEventListener('click', () => $('import-file').click());
   $('import-file').addEventListener('change', (event) => {
@@ -1311,16 +1730,12 @@ function bindPanel() {
   $('start-clear').addEventListener('click', () => setStart(null));
   document.addEventListener('keydown', (event) => {
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
-    if (event.key === '/' && !typing) {
+    if (event.key === '/' && !typing && !document.querySelector('dialog[open]')) {
       event.preventDefault();
-      setSection('list', true); // the search box lives in the list section
+      setMenu(true); // the search box is at the top of the menu
       $('search').focus();
     } else if (event.key === 'Escape' && picking) {
       setPicking(false);
-    } else if (event.key === 'Escape' && document.activeElement === $('search')) {
-      $('search').value = '';
-      query = '';
-      renderList();
     }
   });
 }
@@ -1357,7 +1772,10 @@ function renderSpeeds() {
   $('speeds').textContent = t('opt.speeds', { speeds: speeds.join(' · ') });
 }
 
-// ---------- about ----------
+// ---------- about and help ----------
+/** A titled box inside a dialog. */
+const box = (title, ...children) => el('section', { class: 'box' }, el('h3', { text: title }), ...children);
+
 function openAbout() {
   const dialog = $('about-dialog');
   const link = (href, text) => el('a', { href, target: '_blank', rel: 'noopener noreferrer', text });
@@ -1366,27 +1784,55 @@ function openAbout() {
   dialog.replaceChildren(
     el('h2', { text: t('about.title') }),
     el('p', { text: t('about.what') }),
-    el('p', { text: t('about.limits') + (date ? ` ${t('about.dataDate', { date })}` : '') }),
-    el('h3', { text: t('about.creditsTitle') }),
-    el(
-      'p',
-      {},
-      t('about.creditsBefore'),
-      link(repo, 'Open GTA 6 Map'),
-      ' (fbritoferreira), ',
-      link('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0'),
-      t('about.creditsAfter'),
-      link('https://leafletjs.com', 'Leaflet'),
-      '.',
+    el('p', { class: 'dim', text: t('about.limits') + (date ? ` ${t('about.dataDate', { date })}` : '') }),
+    box(
+      t('about.creditsTitle'),
+      el(
+        'p',
+        {},
+        t('about.creditsBefore'),
+        link(repo, 'Open GTA 6 Map'),
+        ' (fbritoferreira), ',
+        link('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0'),
+        t('about.creditsAfter'),
+        link('https://leafletjs.com', 'Leaflet'),
+        '.',
+      ),
     ),
-    el('h3', { text: t('about.privacyTitle') }),
-    el('p', { text: communityOn() ? t('about.privacyAccounts') : t('about.privacy') }),
+    box(
+      t('about.privacyTitle'),
+      el('p', { text: communityOn() ? t('about.privacyAccounts') : t('about.privacy') }),
+      el('p', { class: 'small' }, link('privacidad.html', t('about.policy'))),
+    ),
     el('p', { class: 'dim small', text: t('about.fan') }),
-    el('p', { class: 'small' }, link('privacidad.html', t('about.policy'))),
     ...(CONFIG.repository ? [el('p', { class: 'small' }, link(CONFIG.repository, t('about.source')))] : []),
-    el('div', { class: 'buttons' }, el('button', { type: 'button', text: t('close'), onclick: () => dialog.close() })),
   );
   if (!dialog.open) dialog.showModal();
+}
+
+function openHelp() {
+  const dialog = $('help-dialog');
+  dialog.replaceChildren(
+    el('h2', { text: t('help.title') }),
+    box(t('sec.start'), el('p', { text: t(TOUCH ? 'help.routeTouch' : 'help.route') })),
+    box(t('help.onMap'), el('p', { text: t(TOUCH ? 'opt.helpTouch' : 'opt.help') })),
+    box(t('menu.tab'), el('p', { text: t(TOUCH ? 'help.menuTouch' : 'help.menu') })),
+  );
+  if (!dialog.open) dialog.showModal();
+}
+
+/** Every dialog gets a close button in its corner, whoever draws its content and whenever. */
+function bindDialogs() {
+  for (const dialog of document.querySelectorAll('dialog.dialog')) {
+    const add = () => {
+      if (!dialog.childElementCount || dialog.querySelector(':scope > .dialog-x')) return;
+      // last in the dialog, so that opening it still puts the focus on its first button
+      dialog.append(
+        el('button', { type: 'button', class: 'dialog-x icon-btn', title: t('close'), 'aria-label': t('close'), onclick: () => dialog.close() }, icon('x')),
+      );
+    };
+    new MutationObserver(add).observe(dialog, { childList: true });
+  }
 }
 
 // ---------- language ----------
@@ -1401,7 +1847,6 @@ function applyLanguage(code, remember = false) {
   $('opt-lang').value = language();
   $('opt-help').textContent = t(TOUCH ? 'opt.helpTouch' : 'opt.help');
   $('pick-text').textContent = t(TOUCH ? 'pick.bannerTouch' : 'pick.banner');
-  setSheet(sheetOpen); // its label is a text too
   if (remember) {
     try {
       localStorage.setItem(LANGUAGE_KEY, language());
@@ -1410,7 +1855,6 @@ function applyLanguage(code, remember = false) {
     }
   }
   if (!drawn) return;
-  renderBaseMapButton();
   renderCredit();
   renderSpeeds();
   renderPhotosInfo();
@@ -1418,6 +1862,7 @@ function applyLanguage(code, remember = false) {
   refreshCommunity();
   $('toast').hidden = true;
   if ($('about-dialog').open) openAbout();
+  if ($('help-dialog').open) openHelp();
   if (popupItem && indexById.has(popupItem)) openPopup(indexById.get(popupItem));
   else map.closePopup();
 }
@@ -1437,7 +1882,8 @@ function bindLanguage() {
 
 async function main() {
   bindSections();
-  bindSheet();
+  bindMenu();
+  bindDialogs();
   bindLanguage();
   let data;
   try {
@@ -1462,6 +1908,7 @@ async function main() {
       key: c.key,
       english: c.name,
       colour: c.colour,
+      icon: CONFIG.ownIcons[c.key] || `${CONFIG.icons}${c.key}.svg`,
       total: totals.get(c.key) || 0,
       get label() {
         return (language() === 'es' && CATEGORY_NAMES[c.key]) || c.name;
@@ -1475,7 +1922,7 @@ async function main() {
     return norm([s.name, s.type, CATEGORY_NAMES[s.kind] || '', cat.english, s.area, s.id].join(' '));
   });
   restore();
-  await loadOwnPhotos();
+  await Promise.all([loadOwnPhotos(), loadPins()]);
 
   createMap();
   bindPanel();
@@ -1498,6 +1945,7 @@ async function main() {
   // Optional accounts and community photos; the map does not wait for them.
   map.on('popupclose', () => {
     popupItem = null;
+    card = null;
   });
   bindCommunityDialogs();
   initCommunity({
@@ -1505,7 +1953,11 @@ async function main() {
     itemName: (id) => (indexById.has(id) ? stops[indexById.get(id)].name : id),
     showItem: (id) => indexById.has(id) && focusStop(indexById.get(id)),
     // redraw the open popup if its photo changed, or when the photos first arrive (no id)
-    onPhotosChanged: (id) => (!id || id === popupItem) && refreshPopup(),
+    onPhotosChanged: (id, added) => {
+      if (id && id !== popupItem) return;
+      if (added) shown = { item: id, src: added.url, at: 0 }; // show the one that has just arrived
+      refreshPopup();
+    },
     onAccount: (user) => {
       refreshPopup(); // what the card offers depends on who is signed in
       if (user) syncNow();

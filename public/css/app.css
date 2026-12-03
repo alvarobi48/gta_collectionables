@@ -1,7 +1,8 @@
-/* The look follows the menus of gta6map.io: a near-black violet page, hairline borders, a condensed
-   uppercase display face for titles, quiet rows that light up white when selected, and the GTA VI
-   sunset (pink to orange) kept for the few things that should stand out: the title accent, the
-   progress bar, links and the main button of each step. */
+/* The page is built like the map of gta6map.io: the map fills the window and a menu lies over its
+   left edge (title, search, switches, a rail of icons and the sections), with a tab to slide it away.
+   Near-black violet surfaces, hairline borders, a condensed uppercase face for titles, rows that
+   light up white when on, green for "collected", and the GTA VI sunset (pink to orange) kept for the
+   title's accent, the progress and the one call to action: setting where the route starts. */
 /* Oswald (titles) and Geist (text), the two faces of the reference, served from this site: nothing
    is asked of a font service. Latin only, which covers Spanish and English; any other character
    falls back to the system fonts named in --font-display and --font-sans. Both are OFL 1.1: see the
@@ -30,25 +31,29 @@
 
 :root {
   --bg: #0b0a10;
-  --panel: #0b0a10;
+  --veil: rgba(11, 10, 16, 0.95); /* the menu and what floats with it: the page colour, barely see-through */
   --card: #14131a; /* popups, dialogs, toasts: one step above the page */
   --raised: #212128;
   --line: rgba(245, 255, 255, 0.1);
   --line-strong: rgba(255, 255, 255, 0.15);
   --hover: rgba(255, 255, 255, 0.07);
   --selected: rgba(255, 255, 255, 0.16);
+  --selected-hover: rgba(255, 255, 255, 0.22);
   --text: #f1f0ec;
   --dim: #b7b6c1;
+  --primary: #e5e5e5; /* the filled button: light, with dark text */
+  --primary-ink: #171717;
+  --found: #2e9d5b; /* the tick of what is collected */
   --sunset-a: #ff4fa3;
   --sunset-b: #ff9457;
   --sunset: linear-gradient(100deg, var(--sunset-a) 10%, var(--sunset-b) 90%);
-  --ink: #15112b; /* text on the sunset: 6:1 or more on either end, where white is under 3:1 */
-  --ring: #ff8fbf;
+  --ink: #15112b; /* text and pictograms on colour: 6:1 or more on the sunset, where white is under 3:1 */
+  --ring: #737373;
   --teal: #24d6c7; /* the start pin and status messages */
   --danger: #ff6467;
   --glass: rgba(0, 0, 0, 0.6); /* controls floating over the map, with a blur behind */
   --radius: 10px;
-  --panel-w: 372px;
+  --menu-w: 320px;
   --font-sans: 'Geist', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   /* after Oswald, the condensed faces each system ships (macOS and iOS, Windows, Android), which
      show while the font file is on its way or if it fails to load */
@@ -76,93 +81,26 @@ body {
   color: var(--text);
 }
 
+/* --cover is how much of the map's left side the menu hides: what floats over the map (toast, pick
+   banner) centres itself in the rest. main.js adds .menu-closed. */
 #app {
+  --cover: var(--menu-w);
   position: relative;
-  display: grid;
-  grid-template-columns: var(--panel-w) 1fr;
   height: 100%;
   height: 100dvh; /* the visible height on phones, whose browser bars come and go */
-}
-
-/* ---------- panel ---------- */
-#panel {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  overflow-y: auto; /* scrolls only when the unfolded sections cannot fit: mostly on a phone */
-  background: var(--panel);
-  border-right: 1px solid var(--line);
-}
-
-.head,
-.sec:not(.grow),
-.foot {
-  flex: none;
-}
-
-.head {
-  padding: 12px 16px 12px;
-  border-bottom: 1px solid var(--line);
-}
-
-.title {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-h1 {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: 20px;
-  font-weight: 600;
-  line-height: 1.15;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  text-wrap: balance;
-}
-
-/* the sunset word over the title */
-.tag {
-  align-self: flex-start;
-  font-family: var(--font-display);
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.3;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  white-space: nowrap;
-  color: var(--sunset-a); /* where text cannot be clipped to a background */
-  background: var(--sunset);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
-
-.progress {
-  height: 6px;
-  margin: 10px 0 8px;
-  border-radius: 3px;
-  background: var(--line);
   overflow: hidden;
 }
 
-.progress-bar {
-  width: 0;
-  height: 100%;
-  border-radius: 3px;
-  background: linear-gradient(90deg, var(--sunset-a), var(--sunset-b));
-  transition: width 0.25s ease;
-}
-
-.stats {
-  margin: 2px 0 0;
-  font-variant-numeric: tabular-nums;
+#app.menu-closed {
+  --cover: 0px;
 }
 
 .dim {
   color: var(--dim);
+}
+
+.small {
+  font-size: 12px;
 }
 
 /* in the page and usable from scripts, but nowhere to be seen (see the photo inputs in index.html) */
@@ -174,63 +112,17 @@ h1 {
   opacity: 0;
 }
 
-/* read by screen readers, not shown */
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-.next {
-  background: linear-gradient(180deg, rgba(255, 79, 163, 0.1), transparent);
-}
-
-.next-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 2px 0 10px;
-}
-
-.next-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.next-text strong,
-.next-text span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.next-text span {
-  font-size: 13px;
-}
-
-.dot {
+.ico {
   flex: none;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  border: 2px solid rgba(0, 0, 0, 0.45);
+  width: 20px;
+  height: 20px;
 }
 
-.buttons {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-/* The plain button is an outline; the filled ones are button.primary and the selected states. */
+/* ---------- buttons and fields ---------- */
+/* The plain button is an outline; button.primary is the filled, light one; .cta is the sunset pill. */
 button {
   min-height: 36px;
-  padding: 4px 12px;
+  padding: 4px 10px;
   font: inherit;
   font-size: 14px;
   color: var(--text);
@@ -246,7 +138,16 @@ button {
 }
 
 button:hover {
-  background: var(--hover);
+  background: var(--raised);
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+button:disabled:hover {
+  background: transparent;
 }
 
 button:focus-visible,
@@ -261,15 +162,20 @@ a:focus-visible,
 
 button.primary,
 button.primary:hover {
-  background: var(--sunset);
-  background-origin: border-box;
   border-color: transparent;
-  color: var(--ink);
-  font-weight: 600;
+  border-radius: var(--radius);
+  background: var(--primary);
+  color: var(--primary-ink);
+  font-weight: 500;
 }
 
 button.primary:hover {
-  filter: brightness(1.08);
+  background: #d4d4d4;
+}
+
+button.primary:disabled,
+button.primary:disabled:hover {
+  background: var(--primary);
 }
 
 button.danger {
@@ -284,24 +190,86 @@ button.link:hover {
   border-radius: 2px;
   background: none;
   color: var(--sunset-a);
+  text-align: inherit;
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 
 button.link:hover {
-  color: var(--ring);
+  color: #ff8fbf;
 }
 
-/* a box with a tick, drawn here so that it matches in every browser */
-input[type='checkbox'] {
+button.link.quiet {
+  color: var(--dim);
+}
+
+button.link.quiet:hover {
+  color: var(--text);
+}
+
+button.danger.link,
+button.danger.link:hover {
+  color: var(--danger);
+}
+
+/* the call to action: the sunset as a pill */
+button.cta,
+button.cta:hover {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 20px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--sunset);
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 600;
+  box-shadow:
+    0 10px 15px -3px rgba(0, 0, 0, 0.35),
+    0 4px 6px -4px rgba(0, 0, 0, 0.35);
+}
+
+button.cta:hover {
+  filter: brightness(1.08);
+}
+
+/* a square button that is only an icon */
+.icon-btn,
+.icon-btn:hover {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+}
+
+.buttons {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* a box with a tick, drawn here so that it matches in every browser: green once ticked. The same
+   box is the <i class="check"> of the buttons that switch "collected" (see .toggle and .mark). */
+input[type='checkbox'],
+.check {
   flex: none;
   appearance: none;
   width: 18px;
   height: 18px;
   margin: 0;
   border: 1.5px solid rgba(255, 255, 255, 0.32);
-  border-radius: 5px;
+  border-radius: 4px;
   background: transparent;
+}
+
+input[type='checkbox'] {
   cursor: pointer;
 }
 
@@ -309,29 +277,190 @@ input[type='checkbox']:hover {
   border-color: rgba(255, 255, 255, 0.6);
 }
 
-input[type='checkbox']:checked {
-  border-color: transparent;
-  background:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2315112b' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E")
-      center / 14px no-repeat,
-    var(--sunset) border-box;
+input[type='checkbox']:checked,
+[aria-pressed='true'] > .check {
+  border-color: var(--found);
+  background: var(--found)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E")
+    center / 13px no-repeat;
 }
 
-.filters {
-  padding: 0 16px 8px;
+/* A category's icon: a tile of its colour (inline, from main.js) with its pictogram cut out in dark.
+   The pictogram is a mask, so a file that fails to load leaves the plain tile. */
+.tile {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  background: var(--raised);
+}
+
+.tile i {
+  width: 66%;
+  height: 66%;
+  background: var(--ink);
+  -webkit-mask: center / contain no-repeat;
+  mask: center / contain no-repeat;
+}
+
+/* A collectible's icon beside its name: the pin of its type, the picture it has on the map. */
+.pin {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+}
+
+/* ---------- the menu ---------- */
+.menu {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  z-index: 700;
+  width: var(--menu-w);
+  max-width: 88%;
+  transition: transform 0.2s ease-out;
+}
+
+.menu.closed {
+  transform: translateX(-100%);
+}
+
+/* while the page starts: no sliding, and on a phone (where main.js is about to close it) not in the way */
+.menu.boot {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu {
+    transition: none;
+  }
+}
+
+/* the tab hangs from the menu's right edge, so it stays at the screen's edge when the menu is away */
+.menu-tab,
+.menu-tab:hover {
+  position: absolute;
+  top: 50%;
+  left: 100%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  min-height: 0;
+  padding: 12px 6px;
+  border: 1px solid var(--line);
+  border-left: 0;
+  border-radius: 0 8px 8px 0;
+  background: var(--veil);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  font-weight: 500;
+}
+
+.menu-tab:hover {
+  background: var(--raised);
+}
+
+.menu-tab span {
+  writing-mode: vertical-rl;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  border-right: 1px solid var(--line);
+  background: var(--veil);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+
+.head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px 8px 8px 16px;
   border-bottom: 1px solid var(--line);
+}
+
+/* the title wraps to give the buttons beside it their room; the account button, whose text can be
+   long, is the one that gives way */
+h1 {
+  flex: 1 1 0;
+  min-width: min-content;
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  text-wrap: balance;
+}
+
+/* the sunset word of the title */
+.sunset {
+  color: var(--sunset-a); /* where text cannot be clipped to a background */
+  background: var(--sunset);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.head-tools {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.account {
+  flex: 0 1 auto;
+  min-width: 0;
+  min-height: 28px;
+  margin-right: 2px;
+  padding: 2px 8px;
+  overflow: hidden;
+  border-color: var(--line-strong);
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 12.8px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- search ---------- */
+.searchbox {
+  flex: none;
+  padding: 12px 16px 0;
+}
+
+.search {
+  position: relative;
 }
 
 .search input {
   width: 100%;
   height: 40px;
+  padding: 0 40px 0 36px;
+  appearance: none;
   font: inherit;
   color: var(--text);
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b7b6c1' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E")
-    11px center / 16px no-repeat;
+  background: transparent;
   border: 1px solid var(--line);
   border-radius: 8px;
-  padding: 0 11px 0 36px;
+}
+
+.search input:focus-visible {
+  border-color: var(--ring);
+  outline-offset: -1px;
 }
 
 .search input::placeholder {
@@ -339,108 +468,501 @@ input[type='checkbox']:checked {
   opacity: 1;
 }
 
-.tabs {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 4px;
-  margin: 10px 0 4px;
+/* the browser's own "clear" cross: ours is the button beside it */
+.search input::-webkit-search-cancel-button {
+  display: none;
 }
 
-.tabs button {
+.search-ico {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  width: 16px;
+  height: 16px;
+  color: var(--dim);
+  pointer-events: none;
+}
+
+.search-clear,
+.search-clear:hover {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  min-height: 0;
+  padding: 0;
   border: 0;
+  color: var(--dim);
+}
+
+.search-clear:hover {
+  color: var(--text);
+}
+
+.search-clear .ico {
+  width: 16px;
+  height: 16px;
+}
+
+.search-clear[hidden],
+.results[hidden] {
+  display: none;
+}
+
+.results {
+  position: absolute;
+  inset-inline: 0;
+  top: 100%;
+  z-index: 20;
+  max-height: min(416px, 60dvh);
+  margin-top: 4px;
   padding: 4px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  box-shadow:
+    0 20px 25px -5px rgba(0, 0, 0, 0.5),
+    0 8px 10px -6px rgba(0, 0, 0, 0.5);
+}
+
+.results-head {
+  padding: 8px 8px 4px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.results-more {
+  padding: 6px 8px;
+  font-size: 12px;
+  color: var(--dim);
+}
+
+.result {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 2px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.result:hover,
+.result[aria-selected='true'] {
+  background: var(--raised);
+}
+
+.result .text,
+.row .text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.result .name,
+.result .meta,
+.row .name,
+.row .meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.result .meta,
+.row .meta {
+  font-size: 12px;
+  color: var(--dim);
+}
+
+mark {
+  background: transparent;
+  color: var(--sunset-a);
+}
+
+/* ---------- the switches under the search ---------- */
+.actions {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+/* "Conseguidos" with its count needs more than half the width; "Noche" needs less */
+.pair.switches {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+/* an on/off row: white when on, dim when off. The same look as a category of the list below. */
+.toggle,
+.cat,
+.tabs button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 4px 10px;
+  border: 0;
+  font-size: 15px;
+  background: var(--selected);
+}
+
+.toggle:hover,
+.cat:hover,
+.tabs button:hover {
+  background: var(--selected-hover);
+}
+
+.toggle[aria-pressed='false'],
+.cat[aria-pressed='false'],
+.tabs button[aria-pressed='false'] {
+  background: transparent;
   color: var(--dim);
   opacity: 0.7;
 }
 
-.tabs button:hover {
-  opacity: 1;
+.toggle[aria-pressed='false']:hover,
+.cat[aria-pressed='false']:hover,
+.tabs button[aria-pressed='false']:hover {
+  background: var(--hover);
 }
 
-.tabs button[aria-pressed='true'] {
-  background: var(--selected);
-  color: var(--text);
-  opacity: 1;
+.toggle {
+  justify-content: center;
 }
 
-.tabs button[aria-pressed='true']:hover {
-  background: rgba(255, 255, 255, 0.22);
+.toggle .ico {
+  width: 16px;
+  height: 16px;
 }
 
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 0 0 2px;
-  max-height: 104px; /* three rows and the top of a fourth, which says there are more */
-  overflow-y: auto;
+.toggle-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 26px;
-  padding: 2px 10px 2px 8px;
-  border-radius: 999px;
-  background: var(--raised);
-  font-size: 13px;
-}
-
-.chip:hover {
-  background: #2d2d36;
-}
-
-.chip .dot {
-  width: 9px;
-  height: 9px;
-  border-width: 0;
-}
-
-.chip .count {
-  color: var(--dim);
+.toggle .count {
   font-size: 12px;
+  color: var(--dim);
   font-variant-numeric: tabular-nums;
 }
 
-/* a category left out of the route: an empty outline, as the hidden categories of the reference */
-.chip[aria-pressed='false'] {
-  background: transparent;
+/* ---------- the rail of icons and the sections ---------- */
+.body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.rail {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 44px;
+  padding: 12px 0;
+  border-right: 1px solid var(--line);
+}
+
+.rail button,
+.rail button:hover {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
   color: var(--dim);
-  opacity: 0.6;
 }
 
-.chip[aria-pressed='false']:hover {
+.rail button:hover {
   background: var(--hover);
-  opacity: 1;
+  color: var(--text);
 }
 
-.chip[aria-pressed='false'] .dot {
-  background: transparent !important; /* the colour comes inline from main.js */
-  box-shadow: inset 0 0 0 1.5px var(--dim);
+.rail button[aria-current='true'] {
+  background: var(--selected);
+  color: var(--text);
+}
+
+.rail .ico {
+  width: 24px;
+  height: 24px;
+}
+
+.rail button[hidden] {
+  display: none;
+}
+
+/* the one part of the menu that scrolls; its bar is hidden, as the rail says where you are.
+   position: main.js measures where each section starts inside it (offsetTop) */
+.scroll {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  padding: 12px 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.scroll::-webkit-scrollbar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .scroll {
+    scroll-behavior: smooth;
+  }
+}
+
+/* A section is a header button plus a body; main.js toggles .collapsed on the section. The body is
+   hidden with a class rule, not the hidden attribute, which the display rules of its content would beat. */
+.sec {
+  margin-bottom: 12px;
+}
+
+.sec[hidden] {
+  display: none;
+}
+
+.sec-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+
+.sec-head h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font: inherit;
+}
+
+.fold,
+.fold:hover {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 36px;
+  padding: 0 8px;
+  border: 0;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.fold:hover,
+.eye:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.chevron {
+  width: 16px;
+  height: 16px;
+  transition: transform 0.15s;
+}
+
+.sec.collapsed .chevron {
+  transform: rotate(-90deg);
+}
+
+.sec-title {
+  flex: none;
+}
+
+/* what the folded section holds (start point, next stop…), so folding it does not hide its state */
+.sec-hint {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.sec:not(.collapsed) .sec-hint {
+  display: none;
+}
+
+/* shows or hides every category at once */
+.eye,
+.eye:hover {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 56px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  color: var(--dim);
+}
+
+.eye[aria-pressed='true'] .off,
+.eye[aria-pressed='false'] .on {
+  display: none;
+}
+
+.sec-body {
+  padding: 2px 8px 4px;
+}
+
+.sec.collapsed .sec-body {
+  display: none;
+}
+
+/* rows reach the edges of the column; text sits in from them */
+[data-sec='cats'] .sec-body,
+[data-sec='list'] .sec-body {
+  padding-inline: 0;
+}
+
+.cats,
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cat {
+  width: 100%;
+  text-align: left;
+}
+
+.cat .name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cat .count {
+  font-size: 14px;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- route: progress, start and next stop ---------- */
+.progress {
+  height: 6px;
+  margin: 4px 0 10px;
+  border-radius: 3px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.progress-bar {
+  width: 0;
+  height: 100%;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--sunset-a), var(--sunset-b));
+  transition: width 0.25s ease;
+}
+
+.stats {
+  margin: 2px 0 0;
+  font-size: 14px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+
+.start-buttons {
+  margin-top: 12px;
+}
+
+.start-line {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.next-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 10px;
+}
+
+.next-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.next-text strong,
+.next-text span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.next-text strong {
+  font-weight: 600;
+}
+
+.next-text span {
+  font-size: 12px;
+}
+
+/* ---------- the list ---------- */
+.tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+
+.tabs button {
+  justify-content: center;
+  padding: 4px;
+  font-size: 14px;
 }
 
 .list-info {
   margin: 0;
-  padding: 8px 16px 4px;
+  padding: 10px 8px 6px;
   font-size: 12px;
 }
 
 .list {
-  flex: 1;
-  min-height: 0;
   margin: 0;
-  padding: 0 8px 8px;
+  padding: 0;
   list-style: none;
-  overflow-y: auto;
 }
 
 .row {
-  display: grid;
-  grid-template-columns: auto auto 1fr auto;
+  display: flex;
   align-items: center;
   gap: 10px;
-  padding: 6px 10px;
+  min-height: 36px;
+  padding: 4px 10px;
   border-radius: 8px;
   cursor: pointer;
   transition: background-color 0.15s;
@@ -450,88 +972,61 @@ input[type='checkbox']:checked {
   background: var(--hover);
 }
 
-.row .text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.row .name,
-.row .meta {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.row .meta {
-  font-size: 12px;
-  color: var(--dim);
-}
-
-.row .order {
-  font-size: 12px;
-  color: var(--dim);
-  font-variant-numeric: tabular-nums;
-}
-
 .row.found .name {
   color: var(--dim);
   text-decoration: line-through;
 }
 
+.row.found .tile,
+.row.found .pin,
 .row.off {
   opacity: 0.55;
 }
 
 .more {
-  display: block;
-  width: calc(100% - 16px);
-  margin: 6px 8px;
+  width: 100%;
+  margin-top: 4px;
 }
 
-.foot {
-  margin-top: auto; /* stays at the bottom when the list is folded */
-  padding-bottom: 12px;
-  border-top: 1px solid var(--line);
-}
-
+/* ---------- options and the foot of the menu ---------- */
 .options {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 0 0 4px;
+  gap: 12px;
   font-size: 14px;
 }
 
 .options label {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
 }
 
-.options select {
-  min-height: 30px;
-  font: inherit;
-  color: var(--text);
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 4px 8px;
-  cursor: pointer;
-}
-
-.start-line,
 .help {
   margin: 0;
-}
-
-.help {
   font-size: 12px;
   line-height: 1.45;
 }
 
+.help:empty {
+  display: none;
+}
+
+.foot {
+  margin-top: 16px;
+}
+
+.tip {
+  margin: 0;
+  padding: 12px 8px 0;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
 .credit {
-  margin: 0 16px;
+  margin: 0;
+  padding: 10px 8px 12px;
   font-size: 11px;
   line-height: 1.45;
 }
@@ -540,20 +1035,45 @@ input[type='checkbox']:checked {
   color: inherit;
 }
 
-.credit + .credit {
-  margin-top: 4px;
+.foot-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 8px 4px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
 }
 
-.credit .link {
-  font-size: inherit;
+.lang {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--dim);
+}
+
+.lang .ico {
+  width: 16px;
+  height: 16px;
+}
+
+.lang select,
+.dialog select {
+  font: inherit;
+  font-size: 14px;
+  color: var(--dim);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 4px 8px;
+  cursor: pointer;
 }
 
 /* ---------- map ---------- */
 #map {
-  position: relative;
+  position: absolute;
+  inset: 0;
   isolation: isolate; /* keeps Leaflet's own z-indexes (up to 1000) inside the map */
-  min-width: 0;
-  height: 100%;
   background: #045990;
 }
 
@@ -567,8 +1087,8 @@ input[type='checkbox']:checked {
   margin-top: 12px;
 }
 
-.leaflet-container .leaflet-left .leaflet-control {
-  margin-left: 12px;
+.leaflet-container .leaflet-right .leaflet-control {
+  margin-right: 12px;
 }
 
 .leaflet-container .leaflet-bar {
@@ -614,6 +1134,7 @@ input[type='checkbox']:checked {
 }
 
 .leaflet-container .leaflet-control-attribution {
+  margin: 0;
   padding: 2px 8px;
   border-radius: 8px 0 0 0;
   background: var(--glass);
@@ -627,6 +1148,28 @@ input[type='checkbox']:checked {
   color: var(--text);
 }
 
+/* ---------- the name of the collectible under the mouse ---------- */
+.leaflet-tooltip.hover-tip {
+  max-width: 16rem;
+  padding: 4px 9px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--text);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.leaflet-tooltip.hover-tip::before {
+  display: none; /* no arrow, like the reference's */
+}
+
+/* ---------- the card of a collectible ---------- */
 .leaflet-popup-content-wrapper,
 .leaflet-popup-tip {
   border: 1px solid var(--line);
@@ -638,26 +1181,35 @@ input[type='checkbox']:checked {
 .leaflet-popup-content-wrapper {
   padding: 0;
   border-radius: 8px;
+  overflow: hidden; /* the photo reaches the rounded top corners */
 }
 
+/* 18rem of the reference; !important because Leaflet writes a width inline */
 .leaflet-popup-content {
-  margin: 12px 14px 14px;
-  min-width: 220px;
-  font-size: 1em;
-  line-height: 1.5;
+  width: min(288px, calc(100vw - 64px)) !important;
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.4;
 }
 
-/* a round dark button, clear of the title (see .popup > :first-child) */
+.leaflet-popup-tip {
+  width: 14px;
+  height: 14px;
+  margin: -8px auto 0;
+  box-shadow: none;
+}
+
+/* a round dark button over the corner of the card, or of its photo */
 .leaflet-container a.leaflet-popup-close-button {
   top: 8px;
   right: 8px;
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
   background: rgba(0, 0, 0, 0.55);
   color: #fff;
   font:
-    18px/27px Arial,
+    20px/31px Arial,
     sans-serif;
   transition: background-color 0.15s;
 }
@@ -668,19 +1220,114 @@ input[type='checkbox']:checked {
   color: #fff;
 }
 
-.popup > :first-child {
-  padding-right: 30px; /* room for the close button */
+/* The photos of the card, one at a time; with several, arrows at the sides go through them. */
+.popup .shots {
+  position: relative;
+}
+
+.popup .shot {
+  display: block;
+  aspect-ratio: 16 / 9; /* reserves the space so the card does not jump when the image arrives */
+  background: var(--bg);
+}
+
+/* round dark buttons over the photo, like the one that closes the card */
+.shot-btn {
+  position: absolute;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  min-height: 0;
+  margin-top: -16px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  transition: background-color 0.15s;
+}
+
+.shot-btn[hidden] {
+  display: none;
+}
+
+.shot-btn:hover {
+  background: rgba(0, 0, 0, 0.85);
+  color: #fff;
+}
+
+.shot-btn .ico {
+  width: 18px;
+  height: 18px;
+  stroke-width: 2.5;
+}
+
+.shot-btn.left {
+  left: 8px;
+}
+
+.shot-btn.right {
+  right: 8px;
+}
+
+.shot-btn.remove {
+  top: 8px;
+  left: 8px;
+  margin: 0;
+}
+
+.shot-btn.remove:hover {
+  background: #c0392b;
+}
+
+.shot-btn.remove .ico {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2;
+}
+
+.shot-count {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.popup .shot img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.popup-body {
+  padding: 12px 14px 14px;
 }
 
 .popup h2 {
-  margin: 0 0 2px;
+  margin: 0;
+  padding-right: 34px; /* room for the close button */
   font-size: 17px;
   font-weight: 600;
   line-height: 1.3;
 }
 
+.popup .shots + .popup-body h2 {
+  padding-right: 0; /* the close button is over the photo */
+}
+
 .popup p {
-  margin: 6px 0;
+  margin: 8px 0 0;
   line-height: 1.5;
 }
 
@@ -688,21 +1335,129 @@ input[type='checkbox']:checked {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-top: 0;
+  margin-top: 3px;
   color: var(--dim);
   font-size: 13px;
 }
 
-.popup .kind .dot {
-  width: 9px;
-  height: 9px;
-  border-width: 0;
+.popup .kind .tile {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+}
+
+.popup .kind .pin {
+  width: 16px;
+  height: 18px;
+}
+
+.popup .text {
+  opacity: 0.85;
+}
+
+.popup dl {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0 0;
+  font-size: 13px;
+}
+
+.popup dl div {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.popup dt {
+  flex: none;
+  min-width: 40px;
+  color: var(--dim);
+}
+
+.popup dd {
+  min-width: 0;
+  margin: 0;
+}
+
+.popup .chip {
+  display: inline-block;
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--raised);
+}
+
+.leaflet-container .popup a.find {
+  color: var(--sunset-a);
+  font-size: 13px;
+  text-underline-offset: 3px;
+}
+
+.popup .own {
+  font-size: 12px;
+}
+
+.popup .own code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--text);
+  overflow-wrap: anywhere;
 }
 
 .popup .buttons {
   margin-top: 12px;
 }
 
+.popup .buttons button {
+  min-height: 32px;
+  font-size: 13px;
+}
+
+.popup-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+/* "Conseguido": a box that turns green with a tick */
+.mark,
+.mark:hover {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 0;
+  padding: 6px 13px 6px 9px;
+  border-radius: 6px;
+}
+
+.popup-tools {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.tool,
+.tool:hover {
+  display: grid;
+  place-items: center;
+  width: 33px;
+  height: 33px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 6px;
+  color: var(--dim);
+}
+
+.tool:hover {
+  color: var(--text);
+}
+
+.tool .ico {
+  width: 16px;
+  height: 16px;
+}
+
+/* ---------- over the map: route numbers, start pin, legend, messages ---------- */
 .badge {
   display: grid;
   place-items: center;
@@ -758,8 +1513,8 @@ input[type='checkbox']:checked {
 
 #legend {
   position: absolute;
+  top: 120px; /* under the zoom buttons */
   right: 12px;
-  top: 12px;
   z-index: 500;
   display: flex;
   flex-direction: column;
@@ -772,6 +1527,11 @@ input[type='checkbox']:checked {
   color: #fff;
   font-size: 12px;
   pointer-events: none;
+}
+
+/* a card of the map may open right under it: the legend steps aside while one is open */
+#app:has(.leaflet-popup) #legend {
+  display: none;
 }
 
 #legend span {
@@ -791,14 +1551,15 @@ input[type='checkbox']:checked {
 
 #toast {
   position: absolute;
-  left: calc(var(--panel-w) + (100% - var(--panel-w)) / 2);
+  left: calc(var(--cover) + (100% - var(--cover)) / 2);
   bottom: 28px;
-  z-index: 600;
+  z-index: 800;
   transform: translateX(-50%);
   display: flex;
   align-items: center;
   gap: 12px;
-  max-width: min(520px, 60vw);
+  width: max-content;
+  max-width: min(520px, calc(100% - var(--cover) - 24px));
   padding: 10px 14px;
   border-radius: var(--radius);
   background: var(--card);
@@ -806,11 +1567,95 @@ input[type='checkbox']:checked {
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
 }
 
+/* clear of the bar below */
+#app.menu-closed #toast {
+  bottom: 100px;
+}
+
 #toast[hidden],
 #legend[hidden],
 #fatal[hidden],
-.next[hidden] {
+#pick-banner[hidden] {
   display: none;
+}
+
+/* While the menu is closed: the next stop and its button, or the button that sets the start
+   (main.js: renderBar; .bare when it holds that button alone). */
+#bar {
+  position: absolute;
+  left: 50%;
+  bottom: 28px;
+  z-index: 500;
+  transform: translateX(-50%);
+  display: none;
+  align-items: center;
+  gap: 10px;
+  width: max-content;
+  max-width: min(460px, calc(100% - 24px));
+  padding: 8px 8px 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--veil);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
+}
+
+#app.menu-closed #bar {
+  display: flex;
+}
+
+/* nothing to show yet: the page is still loading */
+#app #bar:empty {
+  display: none;
+}
+
+#bar.bare {
+  padding: 0;
+  border: 0;
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+#bar > .dim {
+  padding: 6px 4px 6px 0;
+  font-size: 14px;
+}
+
+.bar-stop,
+.bar-stop:hover {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 15px;
+  text-align: left;
+}
+
+.bar-stop strong,
+.bar-stop span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bar-stop strong {
+  font-weight: 600;
+}
+
+.bar-stop span {
+  font-size: 12px;
+}
+
+#bar .primary {
+  flex: none;
 }
 
 #fatal {
@@ -826,113 +1671,6 @@ input[type='checkbox']:checked {
   white-space: pre-line;
 }
 
-/* ---------- foldable panel sections ---------- */
-/* A section is a header button plus a body; main.js toggles .collapsed on the section. The body is
-   hidden with a class rule, not the hidden attribute, which the display rules of its content would beat. */
-.sec {
-  border-bottom: 1px solid var(--line);
-}
-
-.sec-head {
-  margin: 0;
-  padding: 3px 8px;
-  font: inherit;
-}
-
-.sec-head button {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-height: 34px;
-  padding: 0 8px;
-  border: 0;
-  text-align: left;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--dim);
-}
-
-.sec-head button:hover {
-  color: var(--text);
-}
-
-.sec-head button::before {
-  content: '';
-  flex: none;
-  width: 6px;
-  height: 6px;
-  margin: -3px 3px 0 2px;
-  border-right: 1.5px solid;
-  border-bottom: 1.5px solid;
-  transform: rotate(45deg);
-}
-
-.sec.collapsed .sec-head button::before {
-  margin-top: 0;
-  transform: rotate(-45deg);
-}
-
-.sec-title {
-  flex: none;
-}
-
-/* what the folded section holds (start point, next stop…), so folding it does not hide its state */
-.sec-hint {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  text-align: right;
-  font-size: 12px;
-  font-weight: 400;
-  letter-spacing: 0;
-  text-transform: none;
-}
-
-.sec:not(.collapsed) .sec-hint {
-  display: none;
-}
-
-.sec-body {
-  padding: 0 16px 12px;
-}
-
-/* the list takes whatever height is left and scrolls inside */
-.sec.grow:not(.collapsed) {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 0px;
-  min-height: 40px; /* its header: when the other sections leave no room, folding one makes it */
-  overflow: hidden;
-  border-bottom: 0;
-}
-
-.sec.grow .sec-body {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-height: 0;
-  padding: 0;
-}
-
-.sec.collapsed .sec-body {
-  display: none;
-}
-
-.foot .sec {
-  border-bottom: 0;
-}
-
-.start-line {
-  margin-top: 8px;
-  font-size: 12px;
-  line-height: 1.45;
-}
-
 #map.picking,
 #map.picking .leaflet-grab,
 #map.picking .leaflet-interactive {
@@ -941,7 +1679,7 @@ input[type='checkbox']:checked {
 
 #pick-banner {
   position: absolute;
-  left: calc(var(--panel-w) + (100% - var(--panel-w)) / 2);
+  left: calc(var(--cover) + (100% - var(--cover)) / 2);
   top: 14px;
   z-index: 600;
   transform: translateX(-50%);
@@ -949,7 +1687,7 @@ input[type='checkbox']:checked {
   align-items: center;
   gap: 12px;
   width: max-content;
-  max-width: calc(100% - var(--panel-w) - 24px);
+  max-width: calc(100% - var(--cover) - 140px); /* clear of the zoom buttons */
   padding: 11px 20px;
   border-radius: 22px; /* a pill while it fits in one line, still rounded when it wraps */
   background: var(--sunset);
@@ -960,119 +1698,111 @@ input[type='checkbox']:checked {
     0 4px 6px -4px rgba(0, 0, 0, 0.4);
 }
 
-#pick-banner[hidden] {
-  display: none;
-}
-
 #pick-banner .link,
 #pick-banner .link:hover {
   color: var(--ink);
 }
 
-/* ---------- screenshot in the item popup ---------- */
-.popup .shot {
-  display: block;
-  margin: 10px 0;
-  aspect-ratio: 16 / 9; /* reserves the space so the popup does not jump when the image arrives */
-  border-radius: 6px;
-  overflow: hidden;
-  background: var(--bg);
-}
-
-.popup .shot img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.leaflet-container .popup a.find {
-  color: var(--sunset-a);
-  font-size: 13px;
-  text-underline-offset: 3px;
-}
-
-.popup .own {
-  font-size: 12px;
-}
-
-.popup .own code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  color: var(--text);
-  overflow-wrap: anywhere;
-}
-
-/* ---------- account and review dialogs ---------- */
-/* the sunset tag sits over the title, though it comes after it in the page */
-.title-text {
-  display: flex;
-  flex-direction: column-reverse;
-  min-width: 0;
-}
-
-.account {
-  flex: none;
-  align-self: center;
-  max-width: 45%;
-  min-height: 28px;
-  padding: 2px 10px;
-  overflow: hidden;
-  border-color: var(--line-strong);
-  background: rgba(255, 255, 255, 0.04);
-  font-size: 13px;
-  font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
+/* ---------- dialogs ---------- */
 .dialog {
-  width: min(420px, calc(100vw - 32px));
-  padding: 20px;
-  border: 1px solid var(--line);
+  width: min(448px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 24px;
+  border: 0;
   border-radius: 14px;
   background: var(--card);
   color: var(--text);
-  box-shadow: 0 12px 48px rgba(0, 0, 0, 0.6);
+  line-height: 1.6;
+  box-shadow:
+    0 0 0 1px rgba(241, 240, 236, 0.1),
+    0 12px 48px rgba(0, 0, 0, 0.6);
 }
 
 .dialog.wide {
   width: min(760px, calc(100vw - 32px));
-  max-height: calc(100vh - 48px);
 }
 
 .dialog::backdrop {
-  background: rgba(0, 0, 0, 0.6);
+  background: rgba(0, 0, 0, 0.25);
   -webkit-backdrop-filter: blur(4px);
   backdrop-filter: blur(4px);
 }
 
+/* the close button that main.js adds to every dialog (bindDialogs) */
+.dialog-x,
+.dialog-x:hover {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+}
+
 .dialog h2 {
-  margin: 0 0 10px;
+  margin: 0 0 12px;
+  padding-right: 32px;
   font-family: var(--font-display);
-  font-size: 22px;
+  font-size: 24px;
   font-weight: 600;
   line-height: 1.2;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.025em;
   text-transform: uppercase;
 }
 
 .dialog p {
   margin: 8px 0;
-  line-height: 1.5;
+}
+
+/* a titled box inside a dialog */
+.dialog .box {
+  margin-top: 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: rgba(33, 33, 40, 0.4);
 }
 
 .dialog h3 {
-  margin: 18px 0 4px;
+  margin: 0 0 6px;
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.05em;
   text-transform: uppercase;
-  color: var(--dim);
+  color: var(--sunset-a);
+}
+
+.dialog .box p {
+  margin: 0;
+}
+
+.dialog .box p + p {
+  margin-top: 8px;
+}
+
+.dialog .box + p {
+  margin-top: 14px;
 }
 
 .dialog a {
   color: var(--sunset-a);
   text-underline-offset: 3px;
+}
+
+.dialog .buttons button {
+  border-radius: var(--radius);
+}
+
+.dialog > .buttons {
+  margin-top: 16px;
+}
+
+/* a dialog that ends in its buttons (the close button comes after them): they sit in a footer bar,
+   the main one at the far right */
+.dialog > .buttons:nth-last-child(2) {
+  flex-direction: row-reverse;
+  justify-content: flex-start;
+  margin: 20px -24px -24px;
+  padding: 16px 24px;
+  border-top: 1px solid var(--line);
+  background: rgba(33, 33, 40, 0.5);
 }
 
 /* the photo about to be sent, or the webcam's live view */
@@ -1096,20 +1826,7 @@ input[type='checkbox']:checked {
 
 .dialog select {
   min-height: 36px;
-  font: inherit;
   color: var(--text);
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 6px 8px;
-}
-
-.popup .photo-buttons {
-  margin-top: 8px;
-}
-
-.popup .photo-buttons button {
-  font-size: 13px;
 }
 
 .dialog textarea {
@@ -1129,47 +1846,13 @@ input[type='checkbox']:checked {
   resize: vertical;
 }
 
-.dialog > .buttons {
-  margin-top: 16px;
-}
-
-.dialog form {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin: 14px 0 6px;
-}
-
-.dialog label {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 12px;
-  color: var(--dim);
-}
-
-.dialog input:not([type='checkbox']) {
-  min-height: 40px;
-  font: inherit;
-  color: var(--text);
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 8px 11px;
-}
-
 .dialog .message {
   min-height: 1.45em;
   color: var(--teal);
 }
 
-.dialog .small {
-  font-size: 12px;
-}
-
-button.danger.link,
-button.danger.link:hover {
-  color: var(--danger);
+.dialog .message:empty {
+  display: none;
 }
 
 .review-list {
@@ -1186,7 +1869,7 @@ button.danger.link:hover {
   padding: 10px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  background: var(--raised);
+  background: rgba(33, 33, 40, 0.4);
 }
 
 .review-card img {
@@ -1219,228 +1902,52 @@ button.danger.link:hover {
   }
 }
 
-/* ---------- phone layout: the map fills the screen and the panel is a bottom sheet ---------- */
-/* The sheet is the whole panel at a fixed height, pushed down so that only .sheet-bar (grip, progress,
-   next stop) shows; raising it slides the rest into view. data-sheet (main.js: setSheet) is "peek",
-   "open" or, while it slides shut, "closing"; during a drag main.js writes the transform itself.
-   --peek-h (height of .sheet-bar) and --sheet-h (what shows of the sheet) are measured by main.js.
-   The breakpoint is repeated in main.js (PHONE). */
-.sheet-bar,
-.map-button {
-  display: none;
-}
-
+/* ---------- phone layout ---------- */
+/* The same menu, which here covers most of the screen: main.js starts with it closed and closes it
+   whenever the map is what matters (picking the start, flying to a stop). The breakpoint is repeated
+   in main.js (PHONE). */
 @media (max-width: 760px) {
-  #app {
-    display: block;
+  /* nothing centres itself beside the menu: open, it leaves no room */
+  #app,
+  #app.menu-closed {
+    --cover: 0px;
   }
 
-  /* !important: Leaflet writes position: relative inline when it starts on a wide screen */
-  #map {
-    position: absolute !important;
-    inset: 0 0 var(--peek-h, 120px) 0;
-    height: auto;
-  }
-
-  #panel {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 700;
-    height: 72%;
-    border-right: 0;
-    border-top: 1px solid var(--line);
-    border-radius: 16px 16px 0 0;
-    box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.5);
-    overflow: hidden;
-    transform: translateY(calc(100% - var(--peek-h, 98px)));
-    transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
-    will-change: transform;
-  }
-
-  #panel[data-sheet='open'] {
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    transform: none;
-  }
-
-  #panel.dragging {
-    transition: none;
-  }
-
-  /* lowered, the rest of the panel is off screen: keep it out of reach of the keyboard too */
-  #panel[data-sheet='peek'] > :not(.sheet-bar) {
-    visibility: hidden;
-  }
-
-  .sheet-bar {
-    position: sticky;
-    top: 0;
-    z-index: 2;
-    display: block;
-    flex: none;
-    background: var(--panel);
-  }
-
-  /* the bar already shows these: the next stop, the count and, before a start is set, its button */
-  .sec.next,
-  .head .stats:not(.dim),
-  #start-set.primary {
-    display: none;
-  }
-
-  .sheet-handle,
-  .sheet-handle:hover {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    width: 100%;
-    padding: 8px 16px 10px;
-    border: 0;
-    border-radius: 16px 16px 0 0;
-    background: none;
-    font-size: inherit;
-    text-align: left;
-    cursor: grab;
-    touch-action: none; /* a drag on the grip moves the sheet, not the page */
-  }
-
-  .sheet-handle::before {
-    content: '';
-    align-self: center;
-    width: 38px;
-    height: 4px;
-    border-radius: 2px;
-    background: rgba(255, 255, 255, 0.25);
-  }
-
-  .sheet-sum {
-    display: flex;
-    justify-content: space-between;
-    gap: 12px;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .sheet-peek {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-height: 40px;
-    padding: 0 16px 14px;
-  }
-
-  .sheet-stop,
-  .sheet-stop:hover {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    min-width: 0;
-    padding: 0;
-    border: 0;
-    background: none;
-    font-size: inherit;
-    text-align: left;
-  }
-
-  .sheet-stop strong,
-  .sheet-stop span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .sheet-stop span {
-    font-size: 13px;
-  }
-
-  .sheet-peek .primary {
-    flex: none;
-    min-height: 42px;
-    padding: 4px 16px;
-  }
-
-  .sheet-peek .primary.wide {
-    flex: 1;
-  }
-
-  .sec.grow:not(.collapsed) {
-    flex-shrink: 0;
-    min-height: 260px; /* a usable list; the sheet scrolls when the sections do not fit */
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    #panel {
-      transition: none;
-    }
+  .menu.boot {
+    transform: translateX(-100%);
   }
 
   /* fingers need bigger targets than a mouse pointer */
-  .sec-head button {
-    min-height: 44px;
+  .cat,
+  .row,
+  .toggle,
+  .tabs button,
+  .fold,
+  .eye {
+    min-height: 40px;
   }
 
-  .row {
-    padding-block: 10px;
-  }
-
-  /* the zoom buttons and, across from them, the search button: 40px each, 10px from the edge */
-  .leaflet-container .leaflet-top .leaflet-control {
-    margin-top: 10px;
-  }
-
-  .leaflet-container .leaflet-left .leaflet-control {
-    margin-left: 10px;
-  }
-
-  .leaflet-container .leaflet-bar {
-    gap: 6px;
-  }
-
-  .leaflet-container .leaflet-bar a,
-  .leaflet-container .leaflet-bar a:first-child,
-  .leaflet-container .leaflet-bar a:last-child {
-    width: 40px;
+  .fold,
+  .eye {
     height: 40px;
   }
 
-  .map-button,
-  .map-button:hover {
-    position: absolute;
-    top: 10px;
-    right: 10px;
-    z-index: 500;
-    display: grid;
-    place-items: center;
-    width: 40px;
+  .rail button,
+  .rail button:hover {
     height: 40px;
-    padding: 0;
-    border: 0;
-    border-radius: var(--radius);
-    background: var(--glass);
-    -webkit-backdrop-filter: blur(8px);
-    backdrop-filter: blur(8px);
-    color: #fff;
   }
 
+  /* the bottom of the screen belongs to the bar of the next stop */
   #legend {
-    top: 58px;
-    right: 10px;
     font-size: 11px;
   }
 
   #pick-banner {
-    left: 50%;
-    top: 104px; /* below the zoom and search buttons */
-    width: max-content;
-    max-width: calc(100% - 24px);
+    max-width: calc(100% - 136px);
   }
 
+  /* over the open menu too, which it would otherwise sit behind */
   #toast {
-    left: 50%;
-    bottom: calc(var(--sheet-h, 120px) + 12px);
-    z-index: 800;
-    width: max-content;
     max-width: calc(100% - 24px);
   }
 }

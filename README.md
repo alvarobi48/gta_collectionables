@@ -9,7 +9,7 @@ ruta rápida para recogerlos. Eliges qué buscar, fijas dónde empiezas y la pá
 carretera; al marcar uno como conseguido, la ruta se recalcula. La ruta es una buena aproximación, no la
 óptima demostrada, y cubre lo que hay en ese mapa, que puede no ser todo lo que hay en el juego. El
 progreso se guarda en el navegador de cada persona, sin cuenta. La web está en español y en inglés (se
-elige en «Opciones»; por defecto, el idioma del navegador).
+elige al pie del menú; por defecto, el idioma del navegador).
 
 Para no perder el progreso o llevarlo a otro dispositivo, en «Opciones» hay «Exportar progreso» (un
 archivo que luego se importa) y «Copiar enlace con mi progreso» (un enlace que se abre en el otro
@@ -19,13 +19,16 @@ Proyecto de fans, sin relación con Rockstar Games ni Take-Two.
 
 ## Créditos
 
-- Mapa, coleccionables, carreteras y capturas: [Open GTA 6 Map](https://github.com/fbritoferreira/gta6)
+- Mapa, coleccionables, carreteras, capturas e iconos de cada tipo de coleccionable (los «pins» del mapa):
+  [Open GTA 6 Map](https://github.com/fbritoferreira/gta6)
   (fbritoferreira), licencia [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Aquí se usan
   modificados: la red de carreteras está reparada y enlazada para poder calcular rutas.
 - [Leaflet](https://leafletjs.com) (BSD-2) y [supabase-js](https://github.com/supabase/supabase-js) (MIT).
 - Tipografías [Oswald](https://github.com/googlefonts/OswaldFont) y [Geist](https://github.com/vercel/geist-font)
   (SIL Open Font License 1.1), servidas desde la propia web: están en `public/vendor/fonts/`, cada una con
   su licencia.
+- Iconos de [Lucide](https://lucide.dev) (licencia ISC, en `public/icons/LICENSE`): los de las categorías
+  vienen con Open GTA 6 Map y los de la interfaz están dibujados en la propia página.
 
 ## Usarlo en tu ordenador
 
@@ -136,7 +139,7 @@ En [console.cloud.google.com](https://console.cloud.google.com), con tu cuenta d
    ```sql
    insert into private.admins (user_id) select id from auth.users where email = 'TU_EMAIL';
    ```
-   Recarga la web: el botón dirá «Cuenta (admin)» y tendrás «Revisar fotos pendientes».
+   Recarga la web: el botón de la cuenta dirá «Admin» y, al pulsarlo, tendrás «Revisar fotos pendientes».
 
 A tener en cuenta:
 
@@ -147,6 +150,9 @@ A tener en cuenta:
   web; cambiarlo exige un dominio propio.
 - Las fotos se reducen y recodifican en el navegador antes de subirse (máx. 1600 px y 1 MB), y otra vez
   al aprobarlas. Cada persona puede tener como mucho 20 pendientes.
+- Un coleccionable puede tener varias fotos aprobadas: su ficha las enseña de una en una, la más nueva
+  primero, y se pasa de una a otra con las flechas. Un administrador puede quitar la que tiene delante con
+  el botón de la papelera.
 - Enviar fotos está reservado a los administradores hasta que se ponga `photoSubmissions: true` en
   `public/js/config.js`. En el móvil se puede hacer la foto con la cámara o elegirla de la galería; en el
   ordenador, subir un archivo o usar la cámara web. Siempre se enseña la foto antes de enviarla.

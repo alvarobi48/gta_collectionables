@@ -135,6 +135,24 @@ export async function syncProgress(changes) {
   return run(client.rpc('sync_progress', { changes }));
 }
 
+/**
+ * Deletes the signed-in person's account for good: the account itself, the progress stored in it and
+ * the photos they sent that are still waiting. Photos already approved stay on the map with no author
+ * (delete_my_account in supabase/schema.sql). The files of waiting photos go first, because storage
+ * files can only be removed through the storage API.
+ */
+export async function deleteAccount() {
+  if (!user) throw new Error(t('err.signInFirst'));
+  try {
+    const files = await run(client.storage.from('submissions').list(user.id, { limit: 100 }));
+    if (files.length) await run(client.storage.from('submissions').remove(files.map((file) => `${user.id}/${file.name}`)));
+  } catch {
+    // best effort: what is left can only be read by the admins, who can clear it
+  }
+  await run(client.rpc('delete_my_account'));
+  await client.auth.signOut({ scope: 'local' }).catch(() => {}); // the session no longer belongs to anyone
+}
+
 export async function signOut() {
   await run(client.auth.signOut());
 }

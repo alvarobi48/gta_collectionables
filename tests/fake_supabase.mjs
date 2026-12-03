@@ -147,6 +147,16 @@ ${link('nobody', 'Cancelar (volver sin entrar)')}`;
 
   // ---------- database ----------
   if (path === '/rest/v1/rpc/am_i_admin') return send(res, 200, isAdmin(user));
+  if (path === '/rest/v1/rpc/delete_my_account' && req.method === 'POST') {
+    if (!user) return send(res, 401, { code: '42501', message: 'permission denied for function delete_my_account' });
+    // as in the database: approved photos stay without an author, everything else goes with the account
+    photos = photos.filter((p) => p.uploader !== user.id || p.status === 'approved').map((p) => (p.uploader === user.id ? { ...p, uploader: null } : p));
+    progress.delete(user.id);
+    users.delete(user.email);
+    for (const [token, who] of sessions) if (who === user) sessions.delete(token);
+    for (const [token, who] of refreshTokens) if (who === user) refreshTokens.delete(token);
+    return send(res, 204);
+  }
   if (path === '/rest/v1/rpc/sync_progress' && req.method === 'POST') {
     if (!user) return send(res, 401, { code: '42501', message: 'permission denied for function sync_progress' });
     const { changes } = json();
@@ -201,6 +211,16 @@ ${link('nobody', 'Cancelar (volver sin entrar)')}`;
   }
 
   // ---------- storage ----------
+  // the names of the files in a folder of a bucket (only your own folder, or anything for an admin)
+  const listing = /^\/storage\/v1\/object\/list\/(submissions|photos)$/.exec(path);
+  if (listing && req.method === 'POST') {
+    const prefix = `${String(json().prefix || '').replace(/\/+$/, '')}/`;
+    if (!user || !(isAdmin(user) || (listing[1] === 'submissions' && prefix === `${user.id}/`))) return send(res, 200, []);
+    const names = [...objects.keys()]
+      .filter((key) => key.startsWith(`${listing[1]}/${prefix}`))
+      .map((key) => ({ name: key.slice(listing[1].length + 1 + prefix.length) }));
+    return send(res, 200, names);
+  }
   const publicFile = /^\/storage\/v1\/object\/public\/photos\/(.+)$/.exec(path);
   if (publicFile && req.method === 'GET') {
     const object = objects.get(`photos/${publicFile[1]}`);

@@ -104,6 +104,10 @@ function renderAccount() {
           ? [el('p', { class: 'dim', text: t('account.userNote') })]
           : []),
       buttons,
+      // An admin's account is tied to the photos they published: it is removed from the Supabase dashboard.
+      ...(backend.isAdmin()
+        ? []
+        : [el('p', { class: 'small' }, el('button', { type: 'button', class: 'link danger', text: t('account.delete'), onclick: confirmDelete }))]),
     );
     return;
   }
@@ -133,6 +137,33 @@ function renderAccount() {
       class: 'dim small',
       text: t('account.privacy'),
     }),
+  );
+}
+
+/** The second step of deleting an account: says what goes and what stays, and asks again. */
+function confirmDelete() {
+  const dialog = $('account-dialog');
+  const message = el('p', { class: 'message', role: 'status' });
+  const go = el('button', { type: 'button', class: 'danger', text: t('account.deleteYes') });
+  const back = el('button', { type: 'button', text: t('cancel'), onclick: renderAccount });
+  go.addEventListener('click', async () => {
+    go.disabled = back.disabled = true;
+    message.textContent = t('account.deleting');
+    try {
+      await backend.deleteAccount();
+      dialog.close();
+      hooks.toast(t('account.deleted'));
+    } catch (error) {
+      message.textContent = error.message;
+      go.disabled = back.disabled = false;
+    }
+  });
+  dialog.replaceChildren(
+    el('h2', { text: t('account.deleteTitle') }),
+    el('p', { text: t('account.deleteWhat') }),
+    el('p', { class: 'dim', text: t('account.deleteStays') }),
+    message,
+    el('div', { class: 'buttons' }, go, back),
   );
 }
 

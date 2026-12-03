@@ -186,6 +186,14 @@
       <dialog id="account-dialog" class="dialog" aria-label="Cuenta" data-i18n-attrs="aria-label=dialog.account"></dialog>
       <dialog id="about-dialog" class="dialog" aria-label="Acerca de" data-i18n-attrs="aria-label=about.title"></dialog>
       <dialog id="progress-dialog" class="dialog" aria-label="Cargar progreso" data-i18n-attrs="aria-label=progress.title"></dialog>
+      <dialog id="photo-dialog" class="dialog" aria-label="Enviar una foto" data-i18n-attrs="aria-label=photo.dialog"></dialog>
+      <!-- The phone's camera and its photo picker, opened from the buttons in a collectible's card
+           (community.js). They stay here, outside the card, because the card is rebuilt at any moment;
+           and off screen rather than hidden, in case iOS refuses to open a hidden file input (reported,
+           not confirmed). The library input names its types: recent iOS is said to convert HEIC photos
+           to the first type listed when HEIC is not among them; images.js copes either way. -->
+      <input type="file" id="photo-camera" class="offscreen" accept="image/*" capture="environment" tabindex="-1" aria-hidden="true" />
+      <input type="file" id="photo-library" class="offscreen" accept="image/jpeg,image/png,image/webp" tabindex="-1" aria-hidden="true" />
       <dialog id="review-dialog" class="dialog wide" aria-label="Fotos pendientes de revisión" data-i18n-attrs="aria-label=dialog.review"></dialog>
     </div>
     <script src="vendor/leaflet/leaflet.js" defer></script>

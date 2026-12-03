@@ -898,6 +898,11 @@ function createMap() {
   setBaseMap(baseMap);
 }
 
+/** Redraws the open card, if any: its photo or what it offers may have changed under it. */
+function refreshPopup() {
+  if (popupItem && indexById.has(popupItem)) openPopup(indexById.get(popupItem));
+}
+
 function openPopup(i) {
   const s = stops[i];
   const cat = catByKey.get(s.kind);
@@ -1499,9 +1504,12 @@ async function main() {
     toast,
     itemName: (id) => (indexById.has(id) ? stops[indexById.get(id)].name : id),
     showItem: (id) => indexById.has(id) && focusStop(indexById.get(id)),
-    // redraw the open popup if its photo changed
-    onPhotosChanged: (id) => id && id === popupItem && openPopup(indexById.get(id)),
-    onAccount: (user) => user && syncNow(),
+    // redraw the open popup if its photo changed, or when the photos first arrive (no id)
+    onPhotosChanged: (id) => (!id || id === popupItem) && refreshPopup(),
+    onAccount: (user) => {
+      refreshPopup(); // what the card offers depends on who is signed in
+      if (user) syncNow();
+    },
     syncNote,
   });
 }

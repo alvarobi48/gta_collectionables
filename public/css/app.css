@@ -109,6 +109,15 @@ h1 {
   color: var(--dim);
 }
 
+/* in the page and usable from scripts, but nowhere to be seen (see the photo inputs in index.html) */
+.offscreen {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
 /* read by screen readers, not shown */
 .sr-only {
   position: absolute;
@@ -819,6 +828,43 @@ button.link {
 
 .dialog a {
   color: var(--teal);
+}
+
+/* the photo about to be sent, or the webcam's live view */
+.photo-preview {
+  display: block;
+  width: 100%;
+  max-height: 50vh;
+  margin: 10px 0;
+  border-radius: 8px;
+  background: var(--bg);
+  object-fit: contain;
+}
+
+.dialog .warn {
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-left: 3px solid #ffb020;
+  border-radius: 8px;
+  background: var(--raised);
+}
+
+.dialog select {
+  font: inherit;
+  color: var(--text);
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 8px;
+}
+
+.popup .photo-buttons {
+  margin-top: 8px;
+}
+
+.popup .photo-buttons button {
+  padding: 6px 10px;
+  font-size: 13px;
 }
 
 .dialog textarea {

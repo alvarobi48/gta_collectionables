@@ -145,7 +145,8 @@ A tener en cuenta:
 - Las fotos se reducen y recodifican en el navegador antes de subirse (máx. 1600 px y 1 MB), y otra vez
   al aprobarlas. Cada persona puede tener como mucho 20 pendientes.
 - Enviar fotos está reservado a los administradores hasta que se ponga `photoSubmissions: true` en
-  `public/js/config.js`.
+  `public/js/config.js`. En el móvil se puede hacer la foto con la cámara o elegirla de la galería; en el
+  ordenador, subir un archivo o usar la cámara web. Siempre se enseña la foto antes de enviarla.
 
 ### Probar las cuentas sin Supabase
 

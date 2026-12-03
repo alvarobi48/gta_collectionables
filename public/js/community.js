@@ -3,10 +3,15 @@
 import * as backend from './backend.js';
 import { CONFIG } from './config.js';
 import { $, el } from './dom.js';
+import { inAppBrowser } from './device.js';
 import { locale, t } from './i18n.js';
-import { ACCEPT_ATTRIBUTE } from './images.js';
+import { prepareImage } from './images.js';
+
+// A finger gets the phone's own camera and picker; a mouse gets the file dialog and the webcam.
+const TOUCH = window.matchMedia('(pointer: coarse)').matches;
 
 let on = false;
+let waiting = 0; // admin: photos waiting for review
 let photos = new Map(); // item id -> { id, path, url } (approved photos)
 let hooks = {
   toast: () => {},
@@ -42,6 +47,7 @@ export async function initCommunity(options) {
   on = await backend.initBackend(() => {
     renderAccount();
     hooks.onAccount(accountId());
+    countWaiting();
   });
   if (!on) return;
   if (failed) hooks.toast(t('account.notSignedIn'));
@@ -50,6 +56,23 @@ export async function initCommunity(options) {
   renderAccount();
   photos = await backend.approvedPhotos();
   if (photos.size) hooks.onPhotosChanged();
+  recoverPending();
+}
+
+/** Admin: how many photos wait for review, shown on the account button. */
+async function countWaiting() {
+  let n = 0;
+  if (backend.isAdmin()) {
+    try {
+      n = (await backend.pendingPhotos()).length;
+    } catch {
+      n = 0;
+    }
+  }
+  if (n !== waiting) {
+    waiting = n;
+    renderAccount();
+  }
 }
 
 // ---------- account ----------
@@ -58,9 +81,20 @@ function openAccount() {
   if (!$('account-dialog').open) $('account-dialog').showModal();
 }
 
+function renderAccountButton() {
+  const user = backend.currentUser();
+  $('account-open').textContent = !user
+    ? t('account.signIn')
+    : !backend.isAdmin()
+      ? t('account.mine')
+      : waiting
+        ? t('account.adminWaiting', { n: waiting })
+        : t('account.admin');
+}
+
 function renderAccount() {
   const user = backend.currentUser();
-  $('account-open').textContent = t(user ? (backend.isAdmin() ? 'account.admin' : 'account.mine') : 'account.signIn');
+  renderAccountButton();
   const dialog = $('account-dialog');
   const close = el('button', { type: 'button', text: t('close'), onclick: () => dialog.close() });
   if (user) {
@@ -128,9 +162,18 @@ function renderAccount() {
       }
     },
   });
+  // Google refuses to sign anyone in from the browser built into some apps: say so before they try.
+  const inApp = inAppBrowser(navigator.userAgent);
+  const warning = inApp
+    ? [
+        el('p', { class: 'warn', text: inApp === 'app' ? t('account.inAppUnknown') : t('account.inApp', { app: inApp }) }),
+        el('p', {}, el('button', { type: 'button', class: 'link', text: t('account.copyAddress'), onclick: copyAddress })),
+      ]
+    : [];
   dialog.replaceChildren(
     el('h2', { text: t('account.optional') }),
     el('p', { text: t('account.why') }),
+    ...warning,
     message,
     el('div', { class: 'buttons' }, enter, close),
     el('p', {
@@ -167,8 +210,22 @@ function confirmDelete() {
   );
 }
 
-// ---------- sending a photo (inside an item's popup) ----------
-/** Nodes to add to the popup of an item: the upload button, or an invitation to sign in. */
+async function copyAddress() {
+  const address = location.origin + location.pathname;
+  try {
+    await navigator.clipboard.writeText(address);
+    hooks.toast(t('link.copied'));
+  } catch {
+    hooks.toast(address); // at least show it, to be copied by hand
+  }
+}
+
+// ---------- sending a photo ----------
+// The buttons sit in an item's popup, but the popup is rebuilt whenever something changes (a mark,
+// the language, a sync), so everything that must outlive it lives outside: two file inputs that are
+// always in the page, and one dialog for the camera, the preview and the sending.
+
+/** Nodes to add to the popup of an item: the buttons to send a photo, or an invitation to sign in. */
 export function popupExtras(itemId) {
   if (!on) return [];
   // Until sending photos is open to everyone (CONFIG.photoSubmissions), only admins see it.
@@ -176,32 +233,20 @@ export function popupExtras(itemId) {
   if (!backend.currentUser()) {
     return [el('p', { class: 'own dim' }, el('button', { type: 'button', class: 'link', text: t('photo.signInToSend'), onclick: openAccount }))];
   }
-  const label = t(photos.has(itemId) ? 'photo.sendAnother' : 'photo.send');
-  const input = el('input', { type: 'file', accept: ACCEPT_ATTRIBUTE, hidden: '' });
-  const button = el('button', { type: 'button', text: label, onclick: () => input.click() });
-  input.addEventListener('change', async () => {
-    const file = input.files[0];
-    if (!file) return;
-    button.disabled = true;
-    button.textContent = t('photo.sending');
-    try {
-      const result = await backend.submitPhoto(itemId, file);
-      if (result.status === 'approved') {
-        photos.set(itemId, result.photo);
-        hooks.toast(t('photo.published'));
-        hooks.onPhotosChanged(itemId);
-      } else {
-        button.textContent = t('photo.sentShort');
-        hooks.toast(t('photo.sent'));
-      }
-    } catch (error) {
-      button.disabled = false;
-      button.textContent = label;
-      hooks.toast(error.message);
+  const buttons = el('div', { class: 'buttons photo-buttons' });
+  if (TOUCH) {
+    // Two buttons, because on Android 13 and later the photo picker has no camera in it.
+    buttons.append(
+      el('button', { type: 'button', text: t('photo.take'), onclick: () => pick('photo-camera', itemId) }),
+      el('button', { type: 'button', text: t('photo.choose'), onclick: () => pick('photo-library', itemId) }),
+    );
+  } else {
+    buttons.append(el('button', { type: 'button', text: t('photo.upload'), onclick: () => pick('photo-library', itemId) }));
+    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+      buttons.append(el('button', { type: 'button', text: t('photo.webcam'), onclick: () => openCamera(itemId) }));
     }
-    input.value = '';
-  });
-  const nodes = [el('p', { class: 'own dim' }, button, input, el('span', { text: t('photo.ownOnly') }))];
+  }
+  const nodes = [buttons, el('p', { class: 'own dim', text: t('photo.rules') })];
   const photo = photos.get(itemId);
   if (photo && backend.isAdmin()) {
     nodes.push(
@@ -230,6 +275,266 @@ export function popupExtras(itemId) {
   return nodes;
 }
 
+// Which item the next photo from a file input is for. A phone may reload the page while its camera
+// is open (it runs out of memory), so the item is also noted in sessionStorage: after such a reload
+// the page reopens the item and says the photo did not arrive, instead of leaving the person lost.
+const PENDING_KEY = 'gta6-photo-pending';
+const PENDING_MINUTES = 10;
+let target = null;
+
+function notePending(itemId) {
+  try {
+    sessionStorage.setItem(PENDING_KEY, JSON.stringify({ item: itemId, at: Date.now() }));
+  } catch {
+    // no storage: a reload simply loses the photo without the notice
+  }
+}
+
+function clearPending() {
+  try {
+    sessionStorage.removeItem(PENDING_KEY);
+  } catch {
+    // nothing to clear
+  }
+}
+
+/** Opens the phone's camera or the photo picker. Must be called straight from a tap: iOS ignores
+ * click() on a file input after any wait, so nothing here may be awaited before it. */
+function pick(inputId, itemId) {
+  const input = $(inputId);
+  input.value = ''; // otherwise choosing the same photo twice fires no change event
+  input.click();
+  target = itemId;
+  notePending(itemId);
+}
+
+function bindPhotoInputs() {
+  for (const inputId of ['photo-camera', 'photo-library']) {
+    const input = $(inputId);
+    input.addEventListener('change', () => {
+      clearPending();
+      const file = input.files[0];
+      const itemId = target;
+      if (file && itemId) reviewPhoto(itemId, file, () => pick(inputId, itemId));
+    });
+    input.addEventListener('cancel', clearPending);
+  }
+  // Coming back from the camera with nothing chosen fires no event at all in older browsers.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') setTimeout(clearPending, 5000);
+  });
+  // The close event arrives a frame after close(), by which time the dialog may be open again for
+  // something else (the camera, right after a photo was sent): only clean up if it really is closed.
+  $('photo-dialog').addEventListener('close', () => {
+    if (!$('photo-dialog').open) endPhotoDialog();
+  });
+  window.addEventListener('pagehide', () => stopCamera());
+}
+
+/** After a reload: if a photo was on its way, go back to its item and say so. */
+function recoverPending() {
+  let note;
+  try {
+    note = JSON.parse(sessionStorage.getItem(PENDING_KEY) || 'null');
+  } catch {
+    note = null;
+  }
+  clearPending();
+  if (!note || typeof note.item !== 'string' || Date.now() - note.at > PENDING_MINUTES * 60000) return;
+  hooks.showItem(note.item);
+  hooks.toast(t('photo.lost'));
+}
+
+let previewUrl = '';
+let reviewRun = 0; // which preview is current: a slower, older one must not take over the dialog
+let stopCamera = () => {}; // replaced while the camera is on
+
+function endPhotoDialog() {
+  reviewRun++;
+  stopCamera();
+  if (previewUrl) URL.revokeObjectURL(previewUrl);
+  previewUrl = '';
+}
+
+/**
+ * Shows the photo as it will be stored and asks before sending it. `source` is a File or a Blob;
+ * `again` reopens whatever it came from (camera, picker or webcam) and is called straight from a tap.
+ */
+async function reviewPhoto(itemId, source, again) {
+  const dialog = $('photo-dialog');
+  const name = hooks.itemName(itemId);
+  const message = el('p', { class: 'message', role: 'status', text: t('photo.preparing') });
+  const cancel = el('button', { type: 'button', text: t('cancel'), onclick: () => dialog.close() });
+  // Close first: while a modal dialog is open the rest of the page is inert, file inputs included.
+  const retry = el('button', {
+    type: 'button',
+    text: t('photo.retry'),
+    onclick: () => {
+      dialog.close();
+      again();
+    },
+  });
+  endPhotoDialog();
+  const run = reviewRun;
+  dialog.replaceChildren(
+    el('h2', { text: t('photo.dialog') }),
+    el('p', { class: 'dim', text: t('photo.for', { name }) }),
+    message,
+    el('div', { class: 'buttons' }, cancel),
+  );
+  if (!dialog.open) dialog.showModal();
+  let blob;
+  try {
+    blob = await prepareImage(source);
+  } catch (error) {
+    if (run !== reviewRun) return;
+    message.textContent = error.message;
+    cancel.before(retry);
+    return;
+  }
+  if (run !== reviewRun) return; // closed, or another photo was picked, while this one was being prepared
+  previewUrl = URL.createObjectURL(blob);
+  const send = el('button', { type: 'button', class: 'primary', text: t('photo.sendNow') });
+  send.addEventListener('click', async () => {
+    send.disabled = retry.disabled = true;
+    message.textContent = t('photo.sending');
+    try {
+      const result = await backend.submitPhoto(itemId, blob);
+      dialog.close();
+      if (result.status === 'approved') {
+        photos.set(itemId, result.photo);
+        hooks.toast(t('photo.published'));
+        hooks.onPhotosChanged(itemId);
+      } else {
+        hooks.toast(t('photo.sent'));
+      }
+    } catch (error) {
+      message.textContent = error.message;
+      send.disabled = retry.disabled = false;
+    }
+  });
+  message.textContent = '';
+  dialog.replaceChildren(
+    el('h2', { text: t('photo.dialog') }),
+    el('p', { class: 'dim', text: t('photo.for', { name }) }),
+    el('img', { class: 'photo-preview', src: previewUrl, alt: t('photo.previewAlt') }),
+    el('p', { class: 'dim small', text: t('photo.rules') }),
+    message,
+    el('div', { class: 'buttons' }, send, retry, cancel),
+  );
+}
+
+// ---------- the webcam (desktop) ----------
+const cameraProblem = (error) => {
+  const name = error && error.name;
+  if (name === 'NotAllowedError' || name === 'SecurityError') return t('cam.denied');
+  if (name === 'NotFoundError' || name === 'OverconstrainedError') return t('cam.none');
+  if (name === 'NotReadableError' || name === 'AbortError') return t('cam.busy');
+  return t('cam.failed');
+};
+
+/** A live view of the webcam with a button to take the picture. Called straight from a click. */
+function openCamera(itemId) {
+  const dialog = $('photo-dialog');
+  const video = el('video', { class: 'photo-preview', autoplay: '', playsinline: '' });
+  video.muted = true;
+  const message = el('p', { class: 'message', role: 'status', text: t('cam.asking') });
+  const capture = el('button', { type: 'button', class: 'primary', text: t('cam.capture') });
+  const chooser = el('select', { 'aria-label': t('cam.choose'), hidden: '' });
+  capture.disabled = true;
+  endPhotoDialog();
+  dialog.replaceChildren(
+    el('h2', { text: t('cam.title') }),
+    el('p', { class: 'dim', text: t('photo.for', { name: hooks.itemName(itemId) }) }),
+    video,
+    chooser,
+    message,
+    el('div', { class: 'buttons' }, capture, el('button', { type: 'button', text: t('cancel'), onclick: () => dialog.close() })),
+  );
+  if (!dialog.open) dialog.showModal();
+
+  let stream = null;
+  let over = false; // the dialog moved on: a stream that arrives now must be switched off at once
+  let watch = 0;
+  const release = () => {
+    if (stream) for (const track of stream.getTracks()) track.stop();
+    stream = null;
+    video.srcObject = null;
+  };
+  stopCamera = () => {
+    over = true;
+    clearInterval(watch);
+    release();
+    stopCamera = () => {};
+  };
+  // The first frames of a camera can be empty or black: only offer the button once there is a picture.
+  const ready = () => {
+    if (!over && stream && video.videoWidth > 0) capture.disabled = false;
+  };
+  for (const event of ['loadeddata', 'playing', 'resize']) video.addEventListener(event, ready);
+  watch = setInterval(ready, 300); // some browsers fire none of those reliably
+
+  const start = async (deviceId) => {
+    capture.disabled = true;
+    const hint = setTimeout(() => {
+      if (!over && !stream) message.textContent = t('cam.waiting');
+    }, 8000);
+    let got;
+    try {
+      // `ideal` asks without insisting, so a modest webcam still works
+      got = await navigator.mediaDevices.getUserMedia({
+        video: { width: { ideal: 1920 }, height: { ideal: 1080 }, ...(deviceId ? { deviceId: { exact: deviceId } } : {}) },
+      });
+    } catch (error) {
+      clearTimeout(hint);
+      if (!over) message.textContent = cameraProblem(error);
+      return;
+    }
+    clearTimeout(hint);
+    if (over) {
+      for (const track of got.getTracks()) track.stop();
+      return;
+    }
+    release();
+    stream = got;
+    video.srcObject = got;
+    message.textContent = '';
+    video.play().catch(() => {});
+    video.requestVideoFrameCallback?.(ready);
+    // camera names are only available once permission has been given
+    try {
+      const cameras = (await navigator.mediaDevices.enumerateDevices()).filter((device) => device.kind === 'videoinput');
+      if (cameras.length > 1 && !chooser.options.length) {
+        const current = got.getVideoTracks()[0]?.getSettings().deviceId;
+        for (const [k, camera] of cameras.entries())
+          chooser.append(el('option', { value: camera.deviceId, text: camera.label || `${t('cam.choose')} ${k + 1}` }));
+        if (current) chooser.value = current;
+        chooser.hidden = false;
+      }
+    } catch {
+      // no list: the default camera is the only choice
+    }
+  };
+  chooser.addEventListener('change', () => start(chooser.value));
+  capture.addEventListener('click', () => {
+    if (!stream || !video.videoWidth) return; // no picture to take
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    canvas.getContext('2d').drawImage(video, 0, 0);
+    canvas.toBlob(
+      (blob) => {
+        canvas.width = canvas.height = 0;
+        if (blob) reviewPhoto(itemId, blob, () => openCamera(itemId));
+        else message.textContent = t('cam.failed');
+      },
+      'image/jpeg',
+      0.92,
+    );
+  });
+  start(); // the permission request is the first thing awaited after the click
+}
+
 // ---------- admin review ----------
 async function openReview() {
   const dialog = $('review-dialog');
@@ -252,6 +557,10 @@ async function openReview() {
   let left = rows.length;
   const count = () => {
     status.textContent = left ? t('review.left', { n: left }) : t('review.none');
+    if (waiting !== left) {
+      waiting = left;
+      renderAccountButton();
+    }
   };
   count();
   for (const row of rows) {
@@ -318,6 +627,7 @@ async function openReview() {
 }
 
 export function bindCommunityDialogs() {
+  bindPhotoInputs();
   $('review-dialog').addEventListener('close', () => {
     for (const url of previews.splice(0)) URL.revokeObjectURL(url);
   });

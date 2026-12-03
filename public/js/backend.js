@@ -184,12 +184,13 @@ export async function approvedPhotos() {
 }
 
 /**
- * Sends a photo for an item. A normal user's photo waits for review; an admin's is published at once.
- * Returns { status: 'pending' } or { status: 'approved', photo: { id, path, url } }.
+ * Sends a photo for an item. `blob` is the image already prepared with prepareImage (the page shows
+ * it to the person before sending, so it is prepared once). A normal user's photo waits for review;
+ * an admin's is published at once. Returns { status: 'pending' } or
+ * { status: 'approved', photo: { id, path, url } }.
  */
-export async function submitPhoto(itemId, file) {
+export async function submitPhoto(itemId, blob) {
   if (!user) throw new Error(t('err.signInFirst'));
-  const blob = await prepareImage(file);
   const id = crypto.randomUUID();
   const bucket = admin ? 'photos' : 'submissions';
   const path = admin ? `${itemId}/${id}` : `${user.id}/${id}`;

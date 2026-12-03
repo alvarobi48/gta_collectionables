@@ -1,27 +1,71 @@
+/* The look follows the menus of gta6map.io: a near-black violet page, hairline borders, a condensed
+   uppercase display face for titles, quiet rows that light up white when selected, and the GTA VI
+   sunset (pink to orange) kept for the few things that should stand out: the title accent, the
+   progress bar, links and the main button of each step. */
+/* Oswald (titles) and Geist (text), the two faces of the reference, served from this site: nothing
+   is asked of a font service. Latin only, which covers Spanish and English; any other character
+   falls back to the system fonts named in --font-display and --font-sans. Both are OFL 1.1: see the
+   LICENSE next to each file. */
+@font-face {
+  font-family: 'Oswald';
+  font-style: normal;
+  font-weight: 200 700;
+  font-display: swap;
+  src: url('../vendor/fonts/oswald/oswald-latin-wght-normal.woff2') format('woff2');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215,
+    U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Geist';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('../vendor/fonts/geist/geist-latin-wght-normal.woff2') format('woff2');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215,
+    U+FEFF, U+FFFD;
+}
+
 :root {
-  --bg: #10121a;
-  --panel: #161925;
-  --raised: #1e2231;
-  --line: #2a2f42;
-  --text: #eef0f6;
-  --dim: #9097ab;
-  --pink: #ff2e88;
-  --pink-strong: #de1a74; /* behind white text: 4.7:1, where --pink is only 3.5:1 */
-  --teal: #24d6c7;
-  --danger: #ff6b6b;
+  --bg: #0b0a10;
+  --panel: #0b0a10;
+  --card: #14131a; /* popups, dialogs, toasts: one step above the page */
+  --raised: #212128;
+  --line: rgba(245, 255, 255, 0.1);
+  --line-strong: rgba(255, 255, 255, 0.15);
+  --hover: rgba(255, 255, 255, 0.07);
+  --selected: rgba(255, 255, 255, 0.16);
+  --text: #f1f0ec;
+  --dim: #b7b6c1;
+  --sunset-a: #ff4fa3;
+  --sunset-b: #ff9457;
+  --sunset: linear-gradient(100deg, var(--sunset-a) 10%, var(--sunset-b) 90%);
+  --ink: #15112b; /* text on the sunset: 6:1 or more on either end, where white is under 3:1 */
+  --ring: #ff8fbf;
+  --teal: #24d6c7; /* the start pin and status messages */
+  --danger: #ff6467;
+  --glass: rgba(0, 0, 0, 0.6); /* controls floating over the map, with a blur behind */
   --radius: 10px;
-  font-family:
-    ui-sans-serif,
-    system-ui,
-    -apple-system,
-    'Segoe UI',
-    sans-serif;
-  font-size: 14px;
+  --panel-w: 372px;
+  --font-sans: 'Geist', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /* after Oswald, the condensed faces each system ships (macOS and iOS, Windows, Android), which
+     show while the font file is on its way or if it fails to load */
+  --font-display: 'Oswald', 'Avenir Next Condensed', 'Bahnschrift SemiCondensed', 'Roboto Condensed', sans-serif-condensed, 'Arial Narrow', var(--font-sans);
+  font-family: var(--font-sans);
+  font-size: 15px;
   color-scheme: dark;
 }
 
 * {
   box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+}
+
+::selection {
+  background: rgba(255, 79, 163, 0.35);
 }
 
 html,
@@ -35,7 +79,7 @@ body {
 #app {
   position: relative;
   display: grid;
-  grid-template-columns: 372px 1fr;
+  grid-template-columns: var(--panel-w) 1fr;
   height: 100%;
   height: 100dvh; /* the visible height on phones, whose browser bars come and go */
 }
@@ -57,38 +101,50 @@ body {
 }
 
 .head {
-  padding: 16px 16px 12px;
+  padding: 12px 16px 12px;
   border-bottom: 1px solid var(--line);
 }
 
 .title {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
 
 h1 {
   margin: 0;
-  font-size: 17px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  text-wrap: balance;
 }
 
+/* the sunset word over the title */
 .tag {
-  font-size: 11px;
+  align-self: flex-start;
+  font-family: var(--font-display);
+  font-size: 14px;
   font-weight: 600;
-  letter-spacing: 0.06em;
+  line-height: 1.3;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
-  color: var(--teal);
   white-space: nowrap;
+  color: var(--sunset-a); /* where text cannot be clipped to a background */
+  background: var(--sunset);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
 }
 
 .progress {
   height: 6px;
-  margin: 12px 0 8px;
+  margin: 10px 0 8px;
   border-radius: 3px;
-  background: var(--raised);
+  background: var(--line);
   overflow: hidden;
 }
 
@@ -96,7 +152,7 @@ h1 {
   width: 0;
   height: 100%;
   border-radius: 3px;
-  background: linear-gradient(90deg, var(--pink), #ff8a5c);
+  background: linear-gradient(90deg, var(--sunset-a), var(--sunset-b));
   transition: width 0.25s ease;
 }
 
@@ -130,7 +186,7 @@ h1 {
 }
 
 .next {
-  background: linear-gradient(180deg, rgba(255, 46, 136, 0.1), transparent);
+  background: linear-gradient(180deg, rgba(255, 79, 163, 0.1), transparent);
 }
 
 .next-row {
@@ -153,6 +209,10 @@ h1 {
   white-space: nowrap;
 }
 
+.next-text span {
+  font-size: 13px;
+}
+
 .dot {
   flex: none;
   width: 12px;
@@ -167,32 +227,44 @@ h1 {
   flex-wrap: wrap;
 }
 
+/* The plain button is an outline; the filled ones are button.primary and the selected states. */
 button {
+  min-height: 36px;
+  padding: 4px 12px;
   font: inherit;
+  font-size: 14px;
   color: var(--text);
-  background: var(--raised);
+  background: transparent;
   border: 1px solid var(--line);
   border-radius: 8px;
-  padding: 7px 12px;
   cursor: pointer;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s,
+    color 0.15s,
+    opacity 0.15s;
 }
 
 button:hover {
-  border-color: #3b4260;
+  background: var(--hover);
 }
 
 button:focus-visible,
 input:focus-visible,
 select:focus-visible,
+textarea:focus-visible,
+a:focus-visible,
 .row:focus-visible {
-  outline: 2px solid var(--teal);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
-button.primary {
-  background: var(--pink-strong);
-  border-color: var(--pink-strong);
-  color: #fff;
+button.primary,
+button.primary:hover {
+  background: var(--sunset);
+  background-origin: border-box;
+  border-color: transparent;
+  color: var(--ink);
   font-weight: 600;
 }
 
@@ -204,12 +276,45 @@ button.danger {
   color: var(--danger);
 }
 
-button.link {
+button.link,
+button.link:hover {
+  min-height: 0;
   padding: 0;
   border: 0;
+  border-radius: 2px;
   background: none;
-  color: var(--teal);
+  color: var(--sunset-a);
   text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+button.link:hover {
+  color: var(--ring);
+}
+
+/* a box with a tick, drawn here so that it matches in every browser */
+input[type='checkbox'] {
+  flex: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  border: 1.5px solid rgba(255, 255, 255, 0.32);
+  border-radius: 5px;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type='checkbox']:hover {
+  border-color: rgba(255, 255, 255, 0.6);
+}
+
+input[type='checkbox']:checked {
+  border-color: transparent;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2315112b' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E")
+      center / 14px no-repeat,
+    var(--sunset) border-box;
 }
 
 .filters {
@@ -219,35 +324,47 @@ button.link {
 
 .search input {
   width: 100%;
+  height: 40px;
   font: inherit;
   color: var(--text);
-  background: var(--bg);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b7b6c1' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E")
+    11px center / 16px no-repeat;
   border: 1px solid var(--line);
   border-radius: 8px;
-  padding: 9px 11px;
+  padding: 0 11px 0 36px;
+}
+
+.search input::placeholder {
+  color: var(--dim);
+  opacity: 1;
 }
 
 .tabs {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 4px;
-  margin: 10px 0 8px;
-  padding: 3px;
-  border-radius: 9px;
-  background: var(--bg);
+  margin: 10px 0 4px;
 }
 
 .tabs button {
   border: 0;
-  background: none;
-  padding: 6px 4px;
+  padding: 4px;
   color: var(--dim);
+  opacity: 0.7;
+}
+
+.tabs button:hover {
+  opacity: 1;
 }
 
 .tabs button[aria-pressed='true'] {
-  background: var(--raised);
+  background: var(--selected);
   color: var(--text);
-  font-weight: 600;
+  opacity: 1;
+}
+
+.tabs button[aria-pressed='true']:hover {
+  background: rgba(255, 255, 255, 0.22);
 }
 
 .chips {
@@ -255,7 +372,7 @@ button.link {
   flex-wrap: wrap;
   gap: 6px;
   padding: 0 0 2px;
-  max-height: 132px;
+  max-height: 104px; /* three rows and the top of a fourth, which says there are more */
   overflow-y: auto;
 }
 
@@ -263,9 +380,15 @@ button.link {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 9px 4px 7px;
+  min-height: 26px;
+  padding: 2px 10px 2px 8px;
   border-radius: 999px;
-  font-size: 12px;
+  background: var(--raised);
+  font-size: 13px;
+}
+
+.chip:hover {
+  background: #2d2d36;
 }
 
 .chip .dot {
@@ -276,12 +399,25 @@ button.link {
 
 .chip .count {
   color: var(--dim);
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 
+/* a category left out of the route: an empty outline, as the hidden categories of the reference */
 .chip[aria-pressed='false'] {
-  opacity: 0.45;
-  text-decoration: line-through;
+  background: transparent;
+  color: var(--dim);
+  opacity: 0.6;
+}
+
+.chip[aria-pressed='false']:hover {
+  background: var(--hover);
+  opacity: 1;
+}
+
+.chip[aria-pressed='false'] .dot {
+  background: transparent !important; /* the colour comes inline from main.js */
+  box-shadow: inset 0 0 0 1.5px var(--dim);
 }
 
 .list-info {
@@ -303,22 +439,15 @@ button.link {
   display: grid;
   grid-template-columns: auto auto 1fr auto;
   align-items: center;
-  gap: 9px;
-  padding: 7px 8px;
+  gap: 10px;
+  padding: 6px 10px;
   border-radius: 8px;
   cursor: pointer;
+  transition: background-color 0.15s;
 }
 
 .row:hover {
-  background: var(--raised);
-}
-
-.row input {
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  accent-color: var(--pink);
-  cursor: pointer;
+  background: var(--hover);
 }
 
 .row .text {
@@ -369,8 +498,9 @@ button.link {
 .options {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   padding: 0 0 4px;
+  font-size: 14px;
 }
 
 .options label {
@@ -379,17 +509,15 @@ button.link {
   gap: 8px;
 }
 
-.options input {
-  accent-color: var(--pink);
-}
-
 .options select {
+  min-height: 30px;
   font: inherit;
   color: var(--text);
-  background: var(--raised);
+  background: var(--bg);
   border: 1px solid var(--line);
   border-radius: 8px;
-  padding: 5px 8px;
+  padding: 4px 8px;
+  cursor: pointer;
 }
 
 .start-line,
@@ -433,39 +561,136 @@ button.link {
   font: inherit;
 }
 
+/* Leaflet's own controls, restyled as the floating dark buttons of the reference. These selectors
+   repeat Leaflet's (.leaflet-touch .leaflet-bar a:first-child and the like) so that they win. */
+.leaflet-container .leaflet-top .leaflet-control {
+  margin-top: 12px;
+}
+
+.leaflet-container .leaflet-left .leaflet-control {
+  margin-left: 12px;
+}
+
+.leaflet-container .leaflet-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.leaflet-container .leaflet-bar a,
+.leaflet-container .leaflet-bar a:first-child,
+.leaflet-container .leaflet-bar a:last-child {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: var(--radius);
+  background-color: var(--glass);
+  background-size: 20px;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  font-size: 0; /* the + and − are drawn below, thin, in place of Leaflet's bold characters */
+  transition: background-color 0.15s;
+}
+
+.leaflet-container .leaflet-bar a:hover,
+.leaflet-container .leaflet-bar a:focus {
+  background-color: rgba(0, 0, 0, 0.8);
+}
+
+.leaflet-container .leaflet-bar a.leaflet-disabled {
+  background-color: var(--glass);
+  opacity: 0.45;
+}
+
+.leaflet-container .leaflet-control-zoom-in {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M5 12h14M12 5v14'/%3E%3C/svg%3E");
+}
+
+.leaflet-container .leaflet-control-zoom-out {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M5 12h14'/%3E%3C/svg%3E");
+}
+
+.leaflet-container .leaflet-control-attribution {
+  padding: 2px 8px;
+  border-radius: 8px 0 0 0;
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  color: var(--dim);
+  font-size: 11px;
+}
+
+.leaflet-container .leaflet-control-attribution a {
+  color: var(--text);
+}
+
 .leaflet-popup-content-wrapper,
 .leaflet-popup-tip {
-  background: var(--panel);
+  border: 1px solid var(--line);
+  background: var(--card);
   color: var(--text);
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
 }
 
-.leaflet-popup-content {
-  margin: 14px 16px;
-  min-width: 220px;
+.leaflet-popup-content-wrapper {
+  padding: 0;
+  border-radius: 8px;
 }
 
+.leaflet-popup-content {
+  margin: 12px 14px 14px;
+  min-width: 220px;
+  font-size: 1em;
+  line-height: 1.5;
+}
+
+/* a round dark button, clear of the title (see .popup > :first-child) */
 .leaflet-container a.leaflet-popup-close-button {
-  color: var(--dim);
+  top: 8px;
+  right: 8px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font:
+    18px/27px Arial,
+    sans-serif;
+  transition: background-color 0.15s;
+}
+
+.leaflet-container a.leaflet-popup-close-button:hover,
+.leaflet-container a.leaflet-popup-close-button:focus {
+  background: rgba(0, 0, 0, 0.85);
+  color: #fff;
+}
+
+.popup > :first-child {
+  padding-right: 30px; /* room for the close button */
 }
 
 .popup h2 {
   margin: 0 0 2px;
-  font-size: 15px;
-  line-height: 1.25;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.3;
 }
 
 .popup p {
-  margin: 4px 0;
-  line-height: 1.4;
+  margin: 6px 0;
+  line-height: 1.5;
 }
 
 .popup .kind {
   display: flex;
   align-items: center;
   gap: 6px;
+  margin-top: 0;
   color: var(--dim);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .popup .kind .dot {
@@ -475,7 +700,7 @@ button.link {
 }
 
 .popup .buttons {
-  margin-top: 10px;
+  margin-top: 12px;
 }
 
 .badge {
@@ -484,7 +709,7 @@ button.link {
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  background: #10121a;
+  background: var(--bg);
   border: 1.5px solid #fff;
   color: #fff;
   font-size: 10px;
@@ -494,20 +719,21 @@ button.link {
 }
 
 .badge.first {
-  background: var(--pink-strong);
+  background: var(--sunset);
+  color: var(--ink);
   width: 24px;
   height: 24px;
   font-size: 12px;
-  box-shadow: 0 0 0 0 rgba(255, 46, 136, 0.7);
+  box-shadow: 0 0 0 0 rgba(255, 79, 163, 0.7);
   animation: pulse 1.6s infinite;
 }
 
 @keyframes pulse {
   70% {
-    box-shadow: 0 0 0 12px rgba(255, 46, 136, 0);
+    box-shadow: 0 0 0 12px rgba(255, 79, 163, 0);
   }
   100% {
-    box-shadow: 0 0 0 0 rgba(255, 46, 136, 0);
+    box-shadow: 0 0 0 0 rgba(255, 79, 163, 0);
   }
 }
 
@@ -538,9 +764,12 @@ button.link {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 8px 10px;
+  padding: 9px 12px;
   border-radius: var(--radius);
-  background: rgba(16, 18, 26, 0.86);
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  color: #fff;
   font-size: 12px;
   pointer-events: none;
 }
@@ -562,7 +791,7 @@ button.link {
 
 #toast {
   position: absolute;
-  left: calc(372px + (100% - 372px) / 2);
+  left: calc(var(--panel-w) + (100% - var(--panel-w)) / 2);
   bottom: 28px;
   z-index: 600;
   transform: translateX(-50%);
@@ -572,9 +801,9 @@ button.link {
   max-width: min(520px, 60vw);
   padding: 10px 14px;
   border-radius: var(--radius);
-  background: rgba(16, 18, 26, 0.94);
+  background: var(--card);
   border: 1px solid var(--line);
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
 }
 
 #toast[hidden],
@@ -591,7 +820,7 @@ button.link {
   display: grid;
   place-items: center;
   padding: 24px;
-  background: rgba(16, 18, 26, 0.94);
+  background: rgba(11, 10, 16, 0.94);
   text-align: center;
   line-height: 1.6;
   white-space: pre-line;
@@ -606,22 +835,22 @@ button.link {
 
 .sec-head {
   margin: 0;
+  padding: 3px 8px;
   font: inherit;
 }
 
 .sec-head button {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   width: 100%;
-  padding: 11px 16px;
+  min-height: 34px;
+  padding: 0 8px;
   border: 0;
-  border-radius: 0;
-  background: none;
   text-align: left;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--dim);
 }
@@ -630,16 +859,12 @@ button.link {
   color: var(--text);
 }
 
-.sec-head button:focus-visible {
-  outline-offset: -2px;
-}
-
 .sec-head button::before {
   content: '';
   flex: none;
   width: 6px;
   height: 6px;
-  margin: -3px 1px 0 2px;
+  margin: -3px 3px 0 2px;
   border-right: 1.5px solid;
   border-bottom: 1.5px solid;
   transform: rotate(45deg);
@@ -681,7 +906,7 @@ button.link {
   display: flex;
   flex-direction: column;
   flex: 1 1 0px;
-  min-height: 37px; /* its header: when the other sections leave no room, folding one makes it */
+  min-height: 40px; /* its header: when the other sections leave no room, folding one makes it */
   overflow: hidden;
   border-bottom: 0;
 }
@@ -703,9 +928,9 @@ button.link {
 }
 
 .start-line {
-  margin-top: 6px;
+  margin-top: 8px;
   font-size: 12px;
-  line-height: 1.4;
+  line-height: 1.45;
 }
 
 #map.picking,
@@ -716,35 +941,40 @@ button.link {
 
 #pick-banner {
   position: absolute;
-  left: calc(372px + (100% - 372px) / 2);
+  left: calc(var(--panel-w) + (100% - var(--panel-w)) / 2);
   top: 14px;
   z-index: 600;
   transform: translateX(-50%);
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 10px 14px;
-  border-radius: var(--radius);
-  background: var(--pink-strong);
-  color: #fff;
+  width: max-content;
+  max-width: calc(100% - var(--panel-w) - 24px);
+  padding: 11px 20px;
+  border-radius: 22px; /* a pill while it fits in one line, still rounded when it wraps */
+  background: var(--sunset);
+  color: var(--ink);
   font-weight: 600;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+  box-shadow:
+    0 10px 15px -3px rgba(0, 0, 0, 0.4),
+    0 4px 6px -4px rgba(0, 0, 0, 0.4);
 }
 
 #pick-banner[hidden] {
   display: none;
 }
 
-#pick-banner .link {
-  color: #fff;
+#pick-banner .link,
+#pick-banner .link:hover {
+  color: var(--ink);
 }
 
 /* ---------- screenshot in the item popup ---------- */
 .popup .shot {
   display: block;
-  margin: 8px 0;
+  margin: 10px 0;
   aspect-ratio: 16 / 9; /* reserves the space so the popup does not jump when the image arrives */
-  border-radius: 8px;
+  border-radius: 6px;
   overflow: hidden;
   background: var(--bg);
 }
@@ -756,9 +986,10 @@ button.link {
   object-fit: cover;
 }
 
-.popup .find {
-  color: var(--teal);
-  font-size: 12px;
+.leaflet-container .popup a.find {
+  color: var(--sunset-a);
+  font-size: 13px;
+  text-underline-offset: 3px;
 }
 
 .popup .own {
@@ -772,19 +1003,25 @@ button.link {
 }
 
 /* ---------- account and review dialogs ---------- */
+/* the sunset tag sits over the title, though it comes after it in the page */
 .title-text {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 10px;
+  flex-direction: column-reverse;
   min-width: 0;
 }
 
 .account {
   flex: none;
   align-self: center;
-  padding: 5px 10px;
-  font-size: 12px;
+  max-width: 45%;
+  min-height: 28px;
+  padding: 2px 10px;
+  overflow: hidden;
+  border-color: var(--line-strong);
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 13px;
+  font-weight: 500;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -793,7 +1030,7 @@ button.link {
   padding: 20px;
   border: 1px solid var(--line);
   border-radius: 14px;
-  background: var(--panel);
+  background: var(--card);
   color: var(--text);
   box-shadow: 0 12px 48px rgba(0, 0, 0, 0.6);
 }
@@ -804,30 +1041,38 @@ button.link {
 }
 
 .dialog::backdrop {
-  background: rgba(8, 9, 14, 0.7);
+  background: rgba(0, 0, 0, 0.6);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
 }
 
 .dialog h2 {
-  margin: 0 0 8px;
-  font-size: 17px;
+  margin: 0 0 10px;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
 }
 
 .dialog p {
   margin: 8px 0;
-  line-height: 1.45;
+  line-height: 1.5;
 }
 
 .dialog h3 {
-  margin: 16px 0 4px;
-  font-size: 11px;
+  margin: 18px 0 4px;
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--dim);
 }
 
 .dialog a {
-  color: var(--teal);
+  color: var(--sunset-a);
+  text-underline-offset: 3px;
 }
 
 /* the photo about to be sent, or the webcam's live view */
@@ -850,9 +1095,10 @@ button.link {
 }
 
 .dialog select {
+  min-height: 36px;
   font: inherit;
   color: var(--text);
-  background: var(--raised);
+  background: var(--bg);
   border: 1px solid var(--line);
   border-radius: 8px;
   padding: 6px 8px;
@@ -863,7 +1109,6 @@ button.link {
 }
 
 .popup .photo-buttons button {
-  padding: 6px 10px;
   font-size: 13px;
 }
 
@@ -903,13 +1148,14 @@ button.link {
   color: var(--dim);
 }
 
-.dialog input {
+.dialog input:not([type='checkbox']) {
+  min-height: 40px;
   font: inherit;
   color: var(--text);
   background: var(--bg);
   border: 1px solid var(--line);
   border-radius: 8px;
-  padding: 9px 11px;
+  padding: 8px 11px;
 }
 
 .dialog .message {
@@ -921,7 +1167,8 @@ button.link {
   font-size: 12px;
 }
 
-button.danger.link {
+button.danger.link,
+button.danger.link:hover {
   color: var(--danger);
 }
 
@@ -1005,7 +1252,7 @@ button.danger.link {
     border-right: 0;
     border-top: 1px solid var(--line);
     border-radius: 16px 16px 0 0;
-    box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.4);
+    box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.5);
     overflow: hidden;
     transform: translateY(calc(100% - var(--peek-h, 98px)));
     transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -1043,7 +1290,8 @@ button.danger.link {
     display: none;
   }
 
-  .sheet-handle {
+  .sheet-handle,
+  .sheet-handle:hover {
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -1052,6 +1300,7 @@ button.danger.link {
     border: 0;
     border-radius: 16px 16px 0 0;
     background: none;
+    font-size: inherit;
     text-align: left;
     cursor: grab;
     touch-action: none; /* a drag on the grip moves the sheet, not the page */
@@ -1063,7 +1312,7 @@ button.danger.link {
     width: 38px;
     height: 4px;
     border-radius: 2px;
-    background: #3b4260;
+    background: rgba(255, 255, 255, 0.25);
   }
 
   .sheet-sum {
@@ -1081,7 +1330,8 @@ button.danger.link {
     padding: 0 16px 14px;
   }
 
-  .sheet-stop {
+  .sheet-stop,
+  .sheet-stop:hover {
     display: flex;
     flex: 1;
     flex-direction: column;
@@ -1089,6 +1339,7 @@ button.danger.link {
     padding: 0;
     border: 0;
     background: none;
+    font-size: inherit;
     text-align: left;
   }
 
@@ -1099,9 +1350,14 @@ button.danger.link {
     white-space: nowrap;
   }
 
+  .sheet-stop span {
+    font-size: 13px;
+  }
+
   .sheet-peek .primary {
     flex: none;
-    padding: 10px 14px;
+    min-height: 42px;
+    padding: 4px 16px;
   }
 
   .sheet-peek .primary.wide {
@@ -1121,14 +1377,35 @@ button.danger.link {
 
   /* fingers need bigger targets than a mouse pointer */
   .sec-head button {
-    padding-block: 14px;
+    min-height: 44px;
   }
 
   .row {
     padding-block: 10px;
   }
 
-  .map-button {
+  /* the zoom buttons and, across from them, the search button: 40px each, 10px from the edge */
+  .leaflet-container .leaflet-top .leaflet-control {
+    margin-top: 10px;
+  }
+
+  .leaflet-container .leaflet-left .leaflet-control {
+    margin-left: 10px;
+  }
+
+  .leaflet-container .leaflet-bar {
+    gap: 6px;
+  }
+
+  .leaflet-container .leaflet-bar a,
+  .leaflet-container .leaflet-bar a:first-child,
+  .leaflet-container .leaflet-bar a:last-child {
+    width: 40px;
+    height: 40px;
+  }
+
+  .map-button,
+  .map-button:hover {
     position: absolute;
     top: 10px;
     right: 10px;
@@ -1138,7 +1415,12 @@ button.danger.link {
     width: 40px;
     height: 40px;
     padding: 0;
-    background: var(--panel);
+    border: 0;
+    border-radius: var(--radius);
+    background: var(--glass);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+    color: #fff;
   }
 
   #legend {
@@ -1149,7 +1431,7 @@ button.danger.link {
 
   #pick-banner {
     left: 50%;
-    top: 86px; /* below the zoom and search buttons */
+    top: 104px; /* below the zoom and search buttons */
     width: max-content;
     max-width: calc(100% - 24px);
   }

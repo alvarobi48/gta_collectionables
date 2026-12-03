@@ -23,6 +23,9 @@ Proyecto de fans, sin relación con Rockstar Games ni Take-Two.
   (fbritoferreira), licencia [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Aquí se usan
   modificados: la red de carreteras está reparada y enlazada para poder calcular rutas.
 - [Leaflet](https://leafletjs.com) (BSD-2) y [supabase-js](https://github.com/supabase/supabase-js) (MIT).
+- Tipografías [Oswald](https://github.com/googlefonts/OswaldFont) y [Geist](https://github.com/vercel/geist-font)
+  (SIL Open Font License 1.1), servidas desde la propia web: están en `public/vendor/fonts/`, cada una con
+  su licencia.
 
 ## Usarlo en tu ordenador
 

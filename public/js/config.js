@@ -31,8 +31,8 @@ export const CONFIG = {
   // How the kinds are grouped for drawing the route and for the distance breakdown; the display
   // name of a group is the text 'group.<key>' in i18n.js.
   routeGroups: [
-    { key: 'highway', kinds: [0], style: { color: '#ff2e88', weight: 5.5 } },
-    { key: 'roads', kinds: [1, 2, 3], style: { color: '#ff2e88', weight: 3 } },
+    { key: 'highway', kinds: [0], style: { color: '#ff4fa3', weight: 5.5 } },
+    { key: 'roads', kinds: [1, 2, 3], style: { color: '#ff4fa3', weight: 3 } },
     { key: 'offroad', kinds: [4], style: { color: '#ffb020', weight: 3, dashArray: '2 7' } },
     { key: 'water', kinds: [5], style: { color: '#7df9ff', weight: 3, dashArray: '2 7' } },
   ],

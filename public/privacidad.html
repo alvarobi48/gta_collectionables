@@ -5,18 +5,36 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Privacidad · Ruta de coleccionables</title>
     <meta name="description" content="Qué datos guarda la web Ruta de coleccionables, para qué y cómo borrarlos." />
-    <meta name="theme-color" content="#10121a" />
+    <meta name="theme-color" content="#0b0a10" />
     <link rel="icon" href="icon.svg" type="image/svg+xml" />
     <!-- The privacy policy Google asks for before "Sign in with Google" can be offered to everyone.
          A plain page with its own styles and both languages, so it reads without any script.
          Keep it true: update it whenever the site starts storing or sending anything new. -->
     <style>
+      /* the site's own fonts (see css/app.css) */
+      @font-face {
+        font-family: 'Oswald';
+        font-style: normal;
+        font-weight: 200 700;
+        font-display: swap;
+        src: url('vendor/fonts/oswald/oswald-latin-wght-normal.woff2') format('woff2');
+        unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+      }
+
+      @font-face {
+        font-family: 'Geist';
+        font-style: normal;
+        font-weight: 100 900;
+        font-display: swap;
+        src: url('vendor/fonts/geist/geist-latin-wght-normal.woff2') format('woff2');
+        unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+      }
       body {
         margin: 0;
         padding: 32px 20px 56px;
-        background: #10121a;
-        color: #eef0f6;
-        font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+        background: #0b0a10;
+        color: #f1f0ec;
+        font-family: 'Geist', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
         font-size: 15px;
         line-height: 1.6;
       }
@@ -24,15 +42,23 @@
         max-width: 720px;
         margin: 0 auto;
       }
+      h1,
+      h2 {
+        font-family: 'Oswald', 'Avenir Next Condensed', 'Bahnschrift SemiCondensed', 'Roboto Condensed', sans-serif-condensed, 'Arial Narrow', sans-serif;
+        font-weight: 600;
+        line-height: 1.2;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+      }
       h1 {
         margin: 0 0 4px;
-        font-size: 24px;
+        font-size: 30px;
       }
       h2 {
         margin: 40px 0 0;
         padding-top: 28px;
-        border-top: 1px solid #2a2f42;
-        font-size: 20px;
+        border-top: 1px solid rgba(245, 255, 255, 0.1);
+        font-size: 22px;
       }
       h3 {
         margin: 22px 0 4px;
@@ -46,13 +72,14 @@
         padding-left: 20px;
       }
       .dim {
-        color: #9097ab;
+        color: #b7b6c1;
       }
       a {
-        color: #24d6c7;
+        color: #ff4fa3;
+        text-underline-offset: 3px;
       }
       a:focus-visible {
-        outline: 2px solid #24d6c7;
+        outline: 2px solid #ff8fbf;
         outline-offset: 2px;
       }
     </style>
